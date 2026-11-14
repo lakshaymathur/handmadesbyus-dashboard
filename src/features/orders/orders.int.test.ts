@@ -35,6 +35,7 @@ import {
   updateOrder,
 } from "./actions";
 import { addPayment } from "@/features/payments/actions";
+import { paiseToInput } from "@/lib/money";
 import { addShipment } from "@/features/shipments/actions";
 import { DEFAULT_FILTERS, type DashboardFilters } from "./dashboard";
 import {
@@ -1019,6 +1020,37 @@ describe("the order dashboard", () => {
     expect((await getDashboardFilterChoices()).partners).toEqual([
       { id: delhivery?.id, name: "Delhivery" },
     ]);
+  });
+
+  it("filters by payment in the database, past the card limit", async () => {
+    const paid = await create({ promisedDate: "2026-11-30" }); // 0001
+    const total = (await getOrder(paid))?.totals.total ?? 0;
+    await addPayment({
+      orderId: paid,
+      amount: paiseToInput(total),
+      paidOn: "2026-11-14",
+      mode: "upi",
+      type: "advance",
+      reference: "",
+    });
+    // 210 unpaid open orders promised sooner, so they'd fill the first 200 cards.
+    const [template] = await db
+      .select()
+      .from(orders)
+      .where(eq(orders.id, paid));
+    if (!template) throw new Error("setup");
+    const { id: _id, code: _code, ...row } = template;
+    await db.insert(orders).values(
+      Array.from({ length: 210 }, (_, n) => ({
+        ...row,
+        code: `HMU-2611-${String(n + 2).padStart(4, "0")}`,
+        promisedDate: "2026-11-20",
+      })),
+    );
+    expect(await codes({ payment: "paid" })).toEqual(["HMU-2611-0001"]);
+    expect(await codes({ payment: "unpaid" })).toHaveLength(200);
+    const [card] = await dashboard({ payment: "paid" });
+    expect(card).toMatchObject({ total, paid: total });
   });
 
   it("needs a signed-in user", async () => {

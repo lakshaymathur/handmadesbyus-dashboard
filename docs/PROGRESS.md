@@ -52,7 +52,6 @@ _Last updated: 2026-11-15 · Keep this file under ~80 lines. Finished detail liv
 - GitHub: private repo `lakshaymathur/handmadesbyus-dashboard`. A repo-local git credential helper pushes as `lakshaymathur` whichever `gh` account is active.
 
 ## Known issues / TODO
-- Dashboard payment filter scans at most 1,000 orders (`PAYMENT_FILTER_SCAN_LIMIT`) until M7 step 1 moves totals into SQL.
 - M8 import must advance `id_counters` past imported customer numbers and order codes.
 - Dashboard filter choices (customers, products, categories, colours) are queried on every dashboard render; revisit if customer count gets large after M8 import.
 - Consider a lint rule that every exported function in `features/*/queries.ts` calls `requireUser()`.

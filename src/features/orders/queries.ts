@@ -16,6 +16,7 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db/client";
 import { byName } from "@/db/order";
+import { orderTotalsSql, paymentStateSql } from "@/db/order-totals";
 import {
   categories,
   customers,
@@ -45,7 +46,6 @@ import { photoUrl } from "@/lib/photo-url";
 import { formatCustomerId } from "@/lib/ids";
 import { customerName } from "@/features/customers/format";
 import type { DateOnly } from "@/lib/dates";
-import { paymentSummary } from "@/features/payments/balance";
 import {
   statusesToShow,
   type DashboardFilters,
@@ -498,12 +498,6 @@ export async function getCustomerOrders(
 export const DASHBOARD_LIMIT = 200;
 
 /**
- * How many orders a payment filter looks through (it's applied after pricing them).
- * Open orders sort first, so today's work is always in range.
- */
-export const PAYMENT_FILTER_SCAN_LIMIT = 1000;
-
-/**
  * Orders for the dashboard (§3.1) matching `filters`, soonest promised first, at most
  * DASHBOARD_LIMIT, with what their cards show: items (thumbnail, colour, stage), totals
  * from the order's own snapshots, and shipment facts for the quick action.
@@ -513,6 +507,7 @@ export async function getDashboardOrders(
   today: DateOnly,
 ): Promise<DashboardOrder[]> {
   await requireUser();
+  const totals = orderTotalsSql();
   const itemMatches = (condition: SQL) =>
     exists(
       db
@@ -532,7 +527,8 @@ export async function getDashboardOrders(
       discountType: orders.discountType,
       discountFlat: orders.discountFlat,
       discountPercentBp: orders.discountPercentBp,
-      shippingCharged: orders.shippingCharged,
+      total: totals.total,
+      paid: totals.paid,
       customerId: customers.id,
       firstName: customers.firstName,
       lastName: customers.lastName,
@@ -541,9 +537,13 @@ export async function getDashboardOrders(
     })
     .from(orders)
     .innerJoin(customers, eq(customers.id, orders.customerId))
+    .innerJoin(totals, eq(totals.orderId, orders.id))
     .where(
       and(
         inArray(orders.status, statusesToShow(filters)),
+        filters.payment
+          ? eq(paymentStateSql(totals), filters.payment)
+          : undefined,
         searchCondition(filters.q),
         filters.customerId
           ? eq(orders.customerId, filters.customerId)
@@ -596,16 +596,11 @@ export async function getDashboardOrders(
       asc(orders.code),
     )
     .$dynamic();
-  // Payment status comes from totals worked out in code (pricing.ts), so that filter
-  // runs after loading: scan a bounded window (open orders first), then keep the
-  // first DASHBOARD_LIMIT matches.
-  const rows = await listQuery.limit(
-    filters.payment ? PAYMENT_FILTER_SCAN_LIMIT : DASHBOARD_LIMIT,
-  );
+  const rows = await listQuery.limit(DASHBOARD_LIMIT);
 
   const ids = rows.map((r) => r.id);
   if (ids.length === 0) return [];
-  const [items, stages, latestShipments, totals, paid] = await Promise.all([
+  const [items, stages, latestShipments] = await Promise.all([
     db
       .select({
         id: orderItems.id,
@@ -668,8 +663,6 @@ export async function getDashboardOrders(
         desc(shipments.createdAt),
         desc(shipments.id),
       ),
-    totalsFor(rows),
-    netPaidByOrder(ids),
   ]);
 
   const stagesOf = new Map<string, Stage[]>();
@@ -711,8 +704,8 @@ export async function getDashboardOrders(
       priority: row.priority,
       orderDate: row.orderDate,
       promisedDate: row.promisedDate,
-      total: totals.get(row.id)?.total ?? 0,
-      paid: paid.get(row.id) ?? 0,
+      total: row.total,
+      paid: row.paid,
       customer: {
         id: row.customerId,
         name: customerName(row),
@@ -732,11 +725,7 @@ export async function getDashboardOrders(
         : null,
     };
   });
-  return filters.payment
-    ? cards
-        .filter((o) => paymentSummary(o).state === filters.payment)
-        .slice(0, DASHBOARD_LIMIT)
-    : cards;
+  return cards;
 }
 
 export type DashboardChoice = { id: string; name: string };
