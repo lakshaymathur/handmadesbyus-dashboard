@@ -53,7 +53,7 @@ _Last updated: 2026-11-15 · Keep this file under ~80 lines. Finished detail liv
 - **Charts**: Recharts 3.10.1 (pinned) for the trend; top products are plain HTML bars (long names). Series colours `--series-1/2` in `globals.css`, validated for colour-blind separation. The app has no dark mode yet.
 - **Drizzle subquery aliases** must be unique (prefix them): Drizzle refers to subquery fields by bare alias.
 - **Errors**: `UserFacingError` (`lib/errors`) messages are shown by `authedAction`; `ActionError` and `OrderRuleError` extend it.
-- Phone testing on the LAN: add the dev server's Network URL to `TRUSTED_ORIGINS` in `.env`.
+- Phone testing on the LAN: add the dev server's Network URL to `TRUSTED_ORIGINS` in `.env` (now `http://192.168.1.11:3000`). Use Firefox or Chrome on the phone: Brave reloads the dev server's pages until `ERR_TOO_MANY_RETRIES` (likely Shields or HTTPS upgrades on a plain-http address).
 - GitHub: private repo `lakshaymathur/handmadesbyus-dashboard`. A repo-local git credential helper pushes as `lakshaymathur` whichever `gh` account is active.
 
 ## Known issues / TODO
