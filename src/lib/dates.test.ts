@@ -7,6 +7,7 @@ import {
   isDateOnly,
   istYearMonth,
   parseDisplayDate,
+  settledDateInput,
   toDateOnly,
   todayIST,
 } from "./dates";
@@ -104,5 +105,14 @@ describe("dateOnlyField", () => {
   it("accepts an <input type=date> value and rejects impossible dates", () => {
     expect(dateOnlyField().parse("2026-11-13")).toBe("2026-11-13");
     expect(dateOnlyField().safeParse("2026-02-30").success).toBe(false);
+  });
+});
+
+describe("settledDateInput", () => {
+  it("waits for a whole year while typing", () => {
+    expect(settledDateInput("")).toBeUndefined();
+    expect(settledDateInput("0002-11-01")).toBeNull();
+    expect(settledDateInput("0202-11-01")).toBeNull();
+    expect(settledDateInput("2026-11-01")).toBe("2026-11-01");
   });
 });

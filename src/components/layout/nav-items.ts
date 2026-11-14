@@ -18,7 +18,12 @@ export const navItems: NavItem[] = [
   { href: "/orders", label: "Orders", icon: ClipboardList },
   { href: "/customers", label: "Customers", icon: Users },
   { href: "/products", label: "Products", icon: Package },
-  { href: "/more", label: "More", icon: Ellipsis, also: ["/settings"] },
+  {
+    href: "/more",
+    label: "More",
+    icon: Ellipsis,
+    also: ["/settings", "/shipments"],
+  },
 ];
 
 function matches(pathname: string, href: string): boolean {

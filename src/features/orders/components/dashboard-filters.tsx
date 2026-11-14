@@ -12,6 +12,7 @@ import { useOptimistic, useState, useTransition } from "react";
 import { selectClass } from "@/components/form-fields";
 import { Input } from "@/components/ui/input";
 import { isPlainClick } from "@/lib/is-plain-click";
+import { settledDateInput } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import {
   dashboardUrl,
@@ -31,15 +32,6 @@ import { ORDER_STATUSES, STATUS_LABELS } from "../lifecycle";
 import type { DashboardFilterChoices } from "../queries";
 
 const inputClass = cn(selectClass, "h-10");
-
-/**
- * Typing a year into a date field passes through 0002, 0020, 0202…: only act on
- * a cleared field or a plausible year, not on every keystroke.
- */
-function settledDate(value: string): string | undefined | null {
-  if (value === "") return undefined;
-  return /^(19|20)\d{2}-/.test(value) ? value : null;
-}
 
 /**
  * Search, status chips, more filters, group-by and the cards/board switch (§3.1). Every
@@ -116,7 +108,7 @@ export function DashboardFilterBar({
           value={shown[from] ?? ""}
           max={shown[to]}
           onChange={(e) => {
-            const value = settledDate(e.target.value);
+            const value = settledDateInput(e.target.value);
             if (value !== null) apply({ ...shown, [from]: value });
           }}
           className={inputClass}
@@ -127,7 +119,7 @@ export function DashboardFilterBar({
           value={shown[to] ?? ""}
           min={shown[from]}
           onChange={(e) => {
-            const value = settledDate(e.target.value);
+            const value = settledDateInput(e.target.value);
             if (value !== null) apply({ ...shown, [to]: value });
           }}
           className={inputClass}

@@ -15,7 +15,12 @@ import { signInTestUser, signOutTestUser } from "@/db/test/session";
 import { changeStatus } from "@/features/orders/actions";
 import type { OrderStatus } from "@/features/orders/lifecycle";
 import { addShipment, deleteShipment, updateShipment } from "./actions";
-import { getOrderShipments, getShipmentChoices } from "./queries";
+import {
+  getOrderShipments,
+  getPickupQueue,
+  getShipmentChoices,
+  getShipmentList,
+} from "./queries";
 import type { ShipmentFormInput } from "./schema";
 
 let ids: { delhivery: string; dtdc: string; shiprocket: string };
@@ -280,10 +285,69 @@ describe("shipments", () => {
     ]);
   });
 
+  it("lists shipments with filters, and the ready-for-pickup queue", async () => {
+    const a = await createTestOrder();
+    const b = await createTestOrder();
+    const waiting = await createTestOrder();
+    for (const id of [a, b, waiting]) await finishAllItems(id);
+    await status(waiting, "ready_for_pickup");
+    await addShipment(form(a, { awb: "A1", dispatchDate: "2026-11-05" }));
+    await addShipment(
+      form(b, {
+        awb: "B1",
+        deliveryPartnerId: ids.dtdc,
+        bookedVia: "direct",
+        dispatchDate: "2026-11-10",
+      }),
+    );
+    await status(a, "docket_raised");
+    await status(a, "in_transit");
+
+    const awbs = async (filters: Parameters<typeof getShipmentList>[0]) =>
+      (await getShipmentList(filters)).map((s) => s.awb);
+    expect(await getShipmentList({})).toMatchObject([
+      {
+        awb: "B1",
+        orderCode: "HMU-2611-0002",
+        customerName: "Ananya Sharma",
+        partnerName: "DTDC",
+        aggregatorName: null,
+        trackingUrl: null,
+        status: "docket_raised",
+      },
+      {
+        awb: "A1",
+        partnerName: "Delhivery",
+        aggregatorName: "Shiprocket",
+        trackingUrl: "https://www.delhivery.com/track/package/A1",
+        status: "in_transit",
+        shippingCost: 9_500,
+      },
+    ]);
+    expect(await awbs({ partnerId: ids.dtdc })).toEqual(["B1"]);
+    expect(await awbs({ status: "in_transit" })).toEqual(["A1"]);
+    expect(await awbs({ from: "2026-11-06" })).toEqual(["B1"]);
+    expect(await awbs({ to: "2026-11-06" })).toEqual(["A1"]);
+
+    expect(await getPickupQueue()).toEqual([
+      {
+        orderId: waiting,
+        orderCode: "HMU-2611-0003",
+        customerName: "Ananya Sharma",
+        promisedDate: "2026-11-20",
+        hasShipment: false,
+      },
+    ]);
+    await addShipment(form(waiting));
+    expect((await getPickupQueue())[0]?.hasShipment).toBe(true);
+  });
+
   it("needs a signed-in user", async () => {
     const orderId = await createTestOrder();
     await signOutTestUser();
     await expect(getOrderShipments(orderId)).rejects.toThrow();
+    await expect(getShipmentList({})).rejects.toThrow();
+    await expect(getPickupQueue()).rejects.toThrow();
     await expect(addShipment(form(orderId))).rejects.toThrow();
   });
 });

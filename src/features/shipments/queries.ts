@@ -1,8 +1,16 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { byName } from "@/db/order";
-import { deliveryPartners, listItems, shipments } from "@/db/schema";
+import {
+  customers,
+  deliveryPartners,
+  listItems,
+  orders,
+  shipments,
+} from "@/db/schema";
+import { customerName } from "@/features/customers/format";
 import { requireUser } from "@/lib/auth/session";
+import type { ShipmentListFilters } from "./list";
 import { trackingUrl, type Booking, type ShipmentStatus } from "./schema";
 
 export type ShipmentDetail = {
@@ -90,4 +98,104 @@ export async function getShipmentChoices(): Promise<{
       .orderBy(asc(listItems.sortOrder), byName(listItems.name)),
   ]);
   return { partners, aggregators };
+}
+
+/** How many shipments the shipping screen shows at once. */
+export const SHIPMENT_LIST_LIMIT = 200;
+
+export type ShipmentListRow = {
+  id: string;
+  orderId: string;
+  orderCode: string;
+  customerName: string;
+  partnerName: string;
+  aggregatorName: string | null;
+  awb: string | null;
+  trackingUrl: string | null;
+  status: ShipmentStatus;
+  shippingCost: number;
+  dispatchDate: string | null;
+  deliveredDate: string | null;
+};
+
+/**
+ * Every shipment matching the filters (§3.5), newest first, at most
+ * SHIPMENT_LIST_LIMIT. Dates filter on the dispatch date.
+ */
+export async function getShipmentList(
+  filters: ShipmentListFilters,
+): Promise<ShipmentListRow[]> {
+  await requireUser();
+  const rows = await db
+    .select({
+      id: shipments.id,
+      orderId: orders.id,
+      orderCode: orders.code,
+      firstName: customers.firstName,
+      lastName: customers.lastName,
+      partnerName: deliveryPartners.name,
+      template: deliveryPartners.trackingUrlTemplate,
+      aggregatorName: listItems.name,
+      awb: shipments.awb,
+      status: shipments.status,
+      shippingCost: shipments.shippingCost,
+      dispatchDate: shipments.dispatchDate,
+      deliveredDate: shipments.deliveredDate,
+    })
+    .from(shipments)
+    .innerJoin(orders, eq(orders.id, shipments.orderId))
+    .innerJoin(customers, eq(customers.id, orders.customerId))
+    .innerJoin(
+      deliveryPartners,
+      eq(deliveryPartners.id, shipments.deliveryPartnerId),
+    )
+    .leftJoin(listItems, eq(listItems.id, shipments.aggregatorId))
+    .where(
+      and(
+        filters.partnerId
+          ? eq(shipments.deliveryPartnerId, filters.partnerId)
+          : undefined,
+        filters.status ? eq(shipments.status, filters.status) : undefined,
+        filters.from ? gte(shipments.dispatchDate, filters.from) : undefined,
+        filters.to ? lte(shipments.dispatchDate, filters.to) : undefined,
+      ),
+    )
+    .orderBy(desc(shipments.createdAt), desc(shipments.id))
+    .limit(SHIPMENT_LIST_LIMIT);
+  return rows.map(({ template, firstName, lastName, ...row }) => ({
+    ...row,
+    customerName: customerName({ firstName, lastName }),
+    trackingUrl: trackingUrl(template, row.awb),
+  }));
+}
+
+export type PickupQueueRow = {
+  orderId: string;
+  orderCode: string;
+  customerName: string;
+  promisedDate: string;
+  /** A docket was added but the order hasn't been moved to Docket raised yet. */
+  hasShipment: boolean;
+};
+
+/** Orders Ready for pickup, waiting for a docket (§3.5), soonest promised first. */
+export async function getPickupQueue(): Promise<PickupQueueRow[]> {
+  await requireUser();
+  const rows = await db
+    .select({
+      orderId: orders.id,
+      orderCode: orders.code,
+      firstName: customers.firstName,
+      lastName: customers.lastName,
+      promisedDate: orders.promisedDate,
+      hasShipment: sql<boolean>`exists (select 1 from ${shipments} where ${shipments.orderId} = ${orders.id})`,
+    })
+    .from(orders)
+    .innerJoin(customers, eq(customers.id, orders.customerId))
+    .where(eq(orders.status, "ready_for_pickup"))
+    .orderBy(asc(orders.promisedDate), asc(orders.code));
+  return rows.map(({ firstName, lastName, ...row }) => ({
+    ...row,
+    customerName: customerName({ firstName, lastName }),
+  }));
 }

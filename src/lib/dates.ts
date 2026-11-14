@@ -92,6 +92,16 @@ export function daysBetween(from: DateOnly, to: DateOnly): number {
   );
 }
 
+/**
+ * A date input's value while someone types into it: "" (cleared) → undefined, a
+ * plausible year → the date, anything else → null (still typing: 0002, 0020, 0202…).
+ * Lets filters act on each change without navigating per keystroke.
+ */
+export function settledDateInput(value: string): DateOnly | undefined | null {
+  if (value === "") return undefined;
+  return /^(19|20)\d{2}-/.test(value) && isDateOnly(value) ? value : null;
+}
+
 /** "2026-11-13" → "13/11/2026". */
 export function formatDateOnly(date: DateOnly): string {
   if (!isDateOnly(date)) throw new RangeError(`Not a YYYY-MM-DD date: ${date}`);
