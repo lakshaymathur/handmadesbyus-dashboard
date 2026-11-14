@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, moneyField, paiseToInput, parseMoney } from "./money";
+import {
+  formatMoney,
+  formatMoneyShort,
+  moneyField,
+  paiseToInput,
+  parseMoney,
+} from "./money";
 
 describe("formatMoney", () => {
   it.each([
@@ -111,5 +117,18 @@ describe("paiseToInput", () => {
     [-123405, "-1234.05"],
   ])("writes %i paise as %j", (paise, text) => {
     expect(paiseToInput(paise)).toBe(text);
+  });
+});
+
+describe("formatMoneyShort (chart axes)", () => {
+  it("uses k, lakh and crore, one decimal below 10", () => {
+    expect(formatMoneyShort(0)).toBe("₹0");
+    expect(formatMoneyShort(80_050)).toBe("₹801");
+    expect(formatMoneyShort(4_500_00)).toBe("₹4.5k");
+    expect(formatMoneyShort(45_000_00)).toBe("₹45k");
+    expect(formatMoneyShort(1_00_000_00)).toBe("₹1L");
+    expect(formatMoneyShort(12_50_000_00)).toBe("₹13L");
+    expect(formatMoneyShort(2_30_00_000_00)).toBe("₹2.3Cr");
+    expect(formatMoneyShort(-1_500_00)).toBe("-₹1.5k");
   });
 });

@@ -4,6 +4,7 @@ import {
   EMPTY_SUMS,
   grossProfit,
   lineDiscountShare,
+  niceTicks,
   netProfit,
   shippingMargin,
   topProducts,
@@ -104,5 +105,17 @@ describe("topProducts", () => {
     expect(top.byQuantity.map((s) => s.name)).toEqual(["Pouch", "Tray", "Box"]);
     expect(top.byProfit.map((s) => s.name)).toEqual(["Box", "Pouch", "Card"]);
     expect(sales[0]?.name).toBe("Pouch"); // input not reordered
+  });
+});
+
+describe("niceTicks", () => {
+  it("steps by 1, 2, 2.5 or 5 × 10^n and always includes 0", () => {
+    expect(niceTicks(-1520.5, 350)).toEqual([
+      -2000, -1500, -1000, -500, 0, 500,
+    ]);
+    expect(niceTicks(0, 4300)).toEqual([0, 1000, 2000, 3000, 4000, 5000]);
+    expect(niceTicks(1200, 9800)).toEqual([0, 2000, 4000, 6000, 8000, 10000]);
+    expect(niceTicks(0, 120)).toEqual([0, 25, 50, 75, 100, 125]);
+    expect(niceTicks(0, 0)).toEqual([0, 1]);
   });
 });

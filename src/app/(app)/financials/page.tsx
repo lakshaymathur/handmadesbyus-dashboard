@@ -4,6 +4,10 @@ import { Suspense } from "react";
 import { ListSkeleton, PageHeader } from "@/components/page-header";
 import { PageSection } from "@/components/page-section";
 import {
+  TopProductsChart,
+  TrendChart,
+} from "@/features/financials/components/charts";
+import {
   Balances,
   MoneyCards,
   PeriodPicker,
@@ -53,6 +57,25 @@ async function Report({
         expensesHref={wholeMonth ? `/expenses?month=${month}` : undefined}
       />
       <MoneyCards report={report} />
+      <PageSection title="Revenue and profit, last 12 months">
+        <TrendChart trend={report.trend} />
+      </PageSection>
+      <PageSection title="Top products">
+        <p className="text-sm text-muted-foreground">
+          Orders delivered in {period.label}. Profit is after each order&apos;s
+          discount and the items&apos; cost.
+        </p>
+        {report.top.byQuantity.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Nothing delivered in this period.
+          </p>
+        ) : (
+          <TopProductsChart
+            byQuantity={report.top.byQuantity}
+            byProfit={report.top.byProfit}
+          />
+        )}
+      </PageSection>
       <PageSection title="Balances today">
         <Balances report={report} />
       </PageSection>

@@ -84,3 +84,19 @@ export function paiseToInput(paise: number): string {
     ? `${sign}${rupees}`
     : `${sign}${rupees}.${String(rest).padStart(2, "0")}`;
 }
+
+/**
+ * Short amounts for chart axes, Indian style: ₹1.2Cr, ₹3.4L, ₹45k, ₹800. Rounded, so
+ * never for anything people add up; tooltips and tables use `formatMoney`.
+ */
+export function formatMoneyShort(paise: number): string {
+  assertPaise(paise);
+  const sign = paise < 0 ? "-" : "";
+  const rupees = Math.abs(paise) / 100;
+  const short = (value: number, unit: string) =>
+    `${sign}₹${Number(value.toFixed(value < 10 ? 1 : 0))}${unit}`;
+  if (rupees >= 1_00_00_000) return short(rupees / 1_00_00_000, "Cr");
+  if (rupees >= 1_00_000) return short(rupees / 1_00_000, "L");
+  if (rupees >= 1_000) return short(rupees / 1_000, "k");
+  return `${sign}₹${Math.round(rupees)}`;
+}

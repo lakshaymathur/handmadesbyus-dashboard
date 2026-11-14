@@ -106,3 +106,21 @@ export function topProducts(
       .slice(0, n),
   };
 }
+
+/**
+ * Round axis ticks covering `min`…`max` (and 0) in at most `maxSteps` steps of 1, 2,
+ * 2.5 or 5 × a power of ten: −2,000, −1,500 … 500 rather than −1,650, −1,100 ….
+ */
+export function niceTicks(min: number, max: number, maxSteps = 5): number[] {
+  const lo = Math.min(0, min);
+  const hi = Math.max(0, max);
+  if (lo === hi) return [0, 1];
+  const rough = (hi - lo) / maxSteps;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const step =
+    [1, 2, 2.5, 5, 10].map((m) => m * power).find((s) => s >= rough) ??
+    10 * power;
+  const first = Math.floor(lo / step);
+  const last = Math.ceil(hi / step);
+  return Array.from({ length: last - first + 1 }, (_, i) => (first + i) * step);
+}
