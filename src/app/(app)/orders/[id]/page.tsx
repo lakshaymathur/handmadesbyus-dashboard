@@ -22,6 +22,11 @@ import { lineTotal, unitPriceWithExtras } from "@/features/orders/pricing";
 import { getOrder } from "@/features/orders/queries";
 import { CHANNEL_LABELS, type Channel } from "@/features/orders/schema";
 import { getGeneralSettings } from "@/features/settings/queries";
+import { ShipmentSection } from "@/features/shipments/components/shipment-section";
+import {
+  getOrderShipments,
+  getShipmentChoices,
+} from "@/features/shipments/queries";
 import { formatDateOnly, formatDateTime, todayIST } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 
@@ -41,9 +46,11 @@ export default function OrderPage({ params }: PageProps<"/orders/[id]">) {
 async function Order({ params }: Pick<PageProps<"/orders/[id]">, "params">) {
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
-  const [order, settings] = await Promise.all([
+  const [order, settings, shipments, shipmentChoices] = await Promise.all([
     getOrder(id),
     getGeneralSettings(),
+    getOrderShipments(id),
+    getShipmentChoices(),
   ]);
   if (!order) notFound();
   const today = todayIST();
@@ -190,6 +197,15 @@ async function Order({ params }: Pick<PageProps<"/orders/[id]">, "params">) {
           orderId={order.id}
           items={order.items}
           lockedReason={stageChangeProblem(order.status)}
+        />
+      </PageSection>
+
+      <PageSection title="Shipping">
+        <ShipmentSection
+          orderId={order.id}
+          cancelled={order.status === "cancelled"}
+          shipments={shipments}
+          choices={shipmentChoices}
         />
       </PageSection>
 
