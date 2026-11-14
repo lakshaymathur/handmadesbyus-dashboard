@@ -1,4 +1,4 @@
-import { Package, Phone } from "lucide-react";
+import { ExternalLink, Package, Phone, Truck } from "lucide-react";
 import Link from "next/link";
 import { formatMobile } from "@/features/customers/format";
 import { formatDateOnly, type DateOnly } from "@/lib/dates";
@@ -6,12 +6,16 @@ import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import {
   itemLabel,
+  offersPayment,
+  orderPayment,
+  paymentLabel,
   productionSummary,
   quickAction,
   relativeDue,
   type DashboardOrder,
 } from "../dashboard";
 import { deadlineFlag, OPEN_STATUSES } from "../lifecycle";
+import { RecordPaymentButton } from "@/features/payments/components/record-payment-button";
 import { QuickActionButton } from "./quick-action-button";
 import { StatusBadge } from "./status-badge";
 
@@ -54,6 +58,7 @@ export function OrderCard({
       ? productionSummary(order.items)
       : null;
   const action = quickAction(order);
+  const payment = paymentLabel(order);
 
   return (
     <article className="relative flex flex-col gap-2 rounded-lg border bg-card p-3 hover:bg-muted/50">
@@ -78,8 +83,20 @@ export function OrderCard({
             Due soon
           </span>
         )}
-        <span className="ml-auto text-sm font-semibold">
-          {formatMoney(order.total)}
+        <span className="ml-auto flex flex-col items-end text-sm">
+          <span className="font-semibold">{formatMoney(order.total)}</span>
+          {payment && (
+            <span
+              className={cn(
+                "text-xs",
+                payment === "Paid"
+                  ? "text-muted-foreground"
+                  : "font-medium text-destructive",
+              )}
+            >
+              {payment}
+            </span>
+          )}
         </span>
       </div>
 
@@ -151,8 +168,42 @@ export function OrderCard({
       </div>
       {production && <p className="-mt-1 text-sm">{production}</p>}
 
-      {!compact && action && (
-        <QuickActionButton orderId={order.id} action={action} />
+      {order.shipment && (
+        <p className="-mt-1 flex flex-wrap items-center gap-x-1.5 text-sm">
+          <Truck className="size-3.5 text-muted-foreground" aria-hidden />
+          {order.shipment.partnerName}
+          {order.shipment.awb &&
+            (order.shipment.trackingUrl ? (
+              <a
+                href={order.shipment.trackingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="relative z-10 -my-2 inline-flex h-10 items-center gap-1 text-primary underline-offset-4 hover:underline"
+              >
+                {order.shipment.awb}
+                <ExternalLink className="size-3" aria-hidden />
+                <span className="sr-only">(track, opens in a new tab)</span>
+              </a>
+            ) : (
+              <span className="text-muted-foreground">
+                {order.shipment.awb}
+              </span>
+            ))}
+        </p>
+      )}
+
+      {!compact && (action || offersPayment(order)) && (
+        <div className="relative z-10 flex flex-col gap-2">
+          {action && <QuickActionButton orderId={order.id} action={action} />}
+          {offersPayment(order) && (
+            <RecordPaymentButton
+              orderId={order.id}
+              orderCode={order.code}
+              summary={orderPayment(order)}
+              today={today}
+            />
+          )}
+        </div>
       )}
     </article>
   );

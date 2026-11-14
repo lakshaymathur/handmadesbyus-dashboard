@@ -13,6 +13,7 @@ import {
   customers,
   customisationChoices,
   customisationOptions,
+  deliveryPartners,
   listItems,
   orderItemCustomisations,
   orderItems,
@@ -33,6 +34,8 @@ import {
   createOrder,
   updateOrder,
 } from "./actions";
+import { addPayment } from "@/features/payments/actions";
+import { addShipment } from "@/features/shipments/actions";
 import { DEFAULT_FILTERS, type DashboardFilters } from "./dashboard";
 import {
   getCustomerOrders,
@@ -960,6 +963,62 @@ describe("the order dashboard", () => {
     ]);
     expect(choices.categories).toHaveLength(1);
     expect(choices.colours.map((c) => c.name)).toEqual(["Emerald"]);
+  });
+
+  it("shows payments and the current shipment; finds by AWB, partner and payment", async () => {
+    const shipped = await create(); // 0001
+    await create(); // 0002, unpaid
+    const [delhivery] = await db
+      .select({ id: deliveryPartners.id })
+      .from(deliveryPartners)
+      .where(eq(deliveryPartners.name, "Delhivery"));
+    const shipment = {
+      orderId: shipped,
+      bookedVia: "direct" as const,
+      aggregatorId: "",
+      deliveryPartnerId: delhivery?.id ?? "",
+      shippingCost: "90",
+      weight: "",
+      length: "",
+      width: "",
+      height: "",
+      dispatchDate: "",
+    };
+    await addShipment({ ...shipment, awb: "OLD12345" });
+    await addShipment({ ...shipment, awb: "NEW67890" });
+    await addPayment({
+      orderId: shipped,
+      amount: "500",
+      paidOn: "2026-11-14",
+      mode: "upi",
+      type: "advance",
+      reference: "",
+    });
+
+    const [card] = await dashboard({ q: "0001" });
+    expect(card).toMatchObject({
+      paid: 50_000,
+      hasShipment: true,
+      hasAwb: true,
+      shipment: {
+        partnerName: "Delhivery",
+        awb: "NEW67890",
+        trackingUrl: "https://www.delhivery.com/track/package/NEW67890",
+      },
+    });
+    expect((await dashboard({ q: "0002" }))[0]?.shipment).toBeNull();
+
+    expect(await codes({ q: "old 12345" })).toEqual(["HMU-2611-0001"]);
+    expect(await codes({ q: "1234" })).toEqual([]); // too short to search AWBs
+    expect(await codes({ partnerId: delhivery?.id })).toEqual([
+      "HMU-2611-0001",
+    ]);
+    expect(await codes({ payment: "partly_paid" })).toEqual(["HMU-2611-0001"]);
+    expect(await codes({ payment: "unpaid" })).toEqual(["HMU-2611-0002"]);
+    expect(await codes({ payment: "paid" })).toEqual([]);
+    expect((await getDashboardFilterChoices()).partners).toEqual([
+      { id: delhivery?.id, name: "Delhivery" },
+    ]);
   });
 
   it("needs a signed-in user", async () => {

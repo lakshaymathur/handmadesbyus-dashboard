@@ -8,6 +8,8 @@ import {
   parseDashboardFilters,
   productionSummary,
   quickAction,
+  offersPayment,
+  paymentLabel,
   relativeDue,
   statusesToShow,
   type DashboardItem,
@@ -59,6 +61,8 @@ function order(overrides: Partial<DashboardOrder> = {}): DashboardOrder {
     items: [item()],
     hasShipment: false,
     hasAwb: false,
+    paid: 0,
+    shipment: null,
     ...overrides,
   };
 }
@@ -81,6 +85,8 @@ describe("parseDashboardFilters / dashboardUrl", () => {
       productId: UUID2,
       categoryId: UUID,
       colourId: UUID2,
+      partnerId: UUID,
+      payment: "partly_paid",
       orderFrom: "2026-11-01",
       orderTo: "2026-11-30",
       promisedFrom: "2026-11-02",
@@ -278,6 +284,29 @@ describe("quickAction", () => {
   });
 });
 
+describe("paymentLabel / offersPayment", () => {
+  it("says what's due, paid or owed back", () => {
+    expect(paymentLabel(order({ total: 120_000, paid: 50_000 }))).toBe(
+      "₹700 due",
+    );
+    expect(paymentLabel(order({ total: 120_000, paid: 120_000 }))).toBe("Paid");
+    expect(paymentLabel(order({ total: 120_000, paid: 130_000 }))).toBe(
+      "₹100 refund due",
+    );
+    expect(offersPayment(order({ total: 120_000, paid: 120_000 }))).toBe(false);
+    expect(offersPayment(order({ total: 120_000, paid: 0 }))).toBe(true);
+  });
+
+  it("says nothing for a cancelled order with nothing kept", () => {
+    const cancelled = order({ status: "cancelled", paid: 0 });
+    expect(paymentLabel(cancelled)).toBeNull();
+    expect(offersPayment(cancelled)).toBe(false);
+    expect(paymentLabel(order({ status: "cancelled", paid: 20_000 }))).toBe(
+      "₹200 refund due",
+    );
+  });
+});
+
 describe("groupOrders", () => {
   const today = "2026-11-15";
   const a = order({ id: "a", promisedDate: "2026-11-14", status: "on_hold" });
@@ -336,6 +365,39 @@ describe("groupOrders", () => {
     expect(ids(groupOrders([c, a], "customer", today))).toEqual([
       ["Ananya Rao", ["a"]],
       ["Bela", ["c"]],
+    ]);
+  });
+
+  it("groups by payment state and by delivery partner", () => {
+    const paid = order({ id: "p", paid: 120_000 });
+    const part = order({ id: "q", paid: 10_000 });
+    const shipped = (id: string, partnerName: string) =>
+      order({
+        id,
+        shipment: {
+          partnerId: partnerName,
+          partnerName,
+          awb: null,
+          trackingUrl: null,
+        },
+      });
+    expect(ids(groupOrders([paid, part, a], "payment", today))).toEqual([
+      ["Unpaid", ["a"]],
+      ["Partly paid", ["q"]],
+      ["Paid", ["p"]],
+    ]);
+    expect(
+      ids(
+        groupOrders(
+          [a, shipped("x", "DTDC"), shipped("y", "Blue Dart")],
+          "partner",
+          today,
+        ),
+      ),
+    ).toEqual([
+      ["Blue Dart", ["y"]],
+      ["DTDC", ["x"]],
+      ["No shipment yet", ["a"]],
     ]);
   });
 

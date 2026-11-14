@@ -23,6 +23,10 @@ import {
   type DashboardFilters,
   type DashboardView,
 } from "../dashboard";
+import {
+  PAYMENT_STATE_LABELS,
+  PAYMENT_STATES,
+} from "@/features/payments/balance";
 import { ORDER_STATUSES, STATUS_LABELS } from "../lifecycle";
 import type { DashboardFilterChoices } from "../queries";
 
@@ -75,7 +79,7 @@ export function DashboardFilterBar({
   }
 
   const select = (
-    key: "customerId" | "productId" | "categoryId" | "colourId",
+    key: "customerId" | "productId" | "categoryId" | "colourId" | "partnerId",
     label: string,
     options: { id: string; name: string }[],
   ) => (
@@ -244,6 +248,27 @@ export function DashboardFilterBar({
           {select("productId", "Product", choices.products)}
           {select("categoryId", "Category", choices.categories)}
           {select("colourId", "Colour", choices.colours)}
+          {select("partnerId", "Delivery partner", choices.partners)}
+          <label className="flex min-w-0 flex-col gap-1 text-sm">
+            <span className="text-muted-foreground">Payment</span>
+            <select
+              value={shown.payment ?? ""}
+              onChange={(e) =>
+                apply({
+                  ...shown,
+                  payment: PAYMENT_STATES.find((p) => p === e.target.value),
+                })
+              }
+              className={inputClass}
+            >
+              <option value="">All</option>
+              {PAYMENT_STATES.map((p) => (
+                <option key={p} value={p}>
+                  {PAYMENT_STATE_LABELS[p]}
+                </option>
+              ))}
+            </select>
+          </label>
           {dateRange("Order date", "orderFrom", "orderTo")}
           {dateRange("Promised date", "promisedFrom", "promisedTo")}
           <label className="flex h-10 items-center gap-2 text-sm">

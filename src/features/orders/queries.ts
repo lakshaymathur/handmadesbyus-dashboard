@@ -7,7 +7,6 @@ import {
   gte,
   ilike,
   inArray,
-  isNotNull,
   lt,
   lte,
   or,
@@ -20,6 +19,7 @@ import { byName } from "@/db/order";
 import {
   categories,
   customers,
+  deliveryPartners,
   customisationChoices,
   customisationOptions,
   orderItemCustomisations,
@@ -40,11 +40,13 @@ import {
 import { requireUser } from "@/lib/auth/session";
 import { likeEscape } from "@/lib/like";
 import { netPaidByOrder } from "@/features/payments/queries";
+import { trackingUrl } from "@/features/shipments/schema";
 import { photoUrl } from "@/lib/photo-url";
 import { formatCustomerId } from "@/lib/ids";
 import { customerName } from "@/features/customers/format";
 import type { DateOnly } from "@/lib/dates";
 import {
+  orderPayment,
   statusesToShow,
   type DashboardFilters,
   type DashboardItem,
@@ -147,6 +149,28 @@ function searchCondition(query: string): SQL | undefined {
     handle
       ? ilike(customers.instagramHandle, `%${likeEscape(handle)}%`)
       : undefined,
+    awbSearch(q),
+  );
+}
+
+/**
+ * Orders with a shipment whose AWB contains the query, written as AWBs are stored
+ * (no spaces, capitals). At least 5 characters, so a short code fragment doesn't
+ * match every AWB that happens to contain it.
+ */
+function awbSearch(query: string): SQL | undefined {
+  const awb = query.replace(/\s+/g, "").toUpperCase();
+  if (awb.length < 5 || !/^[A-Z0-9/-]+$/.test(awb)) return undefined;
+  return exists(
+    db
+      .select({ one: sql`1` })
+      .from(shipments)
+      .where(
+        and(
+          eq(shipments.orderId, orders.id),
+          ilike(shipments.awb, `%${likeEscape(awb)}%`),
+        ),
+      ),
   );
 }
 
@@ -491,7 +515,7 @@ export async function getDashboardOrders(
         .innerJoin(products, eq(products.id, orderItems.productId))
         .where(and(eq(orderItems.orderId, orders.id), condition)),
     );
-  const rows = await db
+  const listQuery = db
     .select({
       id: orders.id,
       code: orders.code,
@@ -527,6 +551,19 @@ export async function getDashboardOrders(
         filters.colourId
           ? itemMatches(eq(products.colourId, filters.colourId))
           : undefined,
+        filters.partnerId
+          ? exists(
+              db
+                .select({ one: sql`1` })
+                .from(shipments)
+                .where(
+                  and(
+                    eq(shipments.orderId, orders.id),
+                    eq(shipments.deliveryPartnerId, filters.partnerId),
+                  ),
+                ),
+            )
+          : undefined,
         filters.orderFrom
           ? gte(orders.orderDate, filters.orderFrom)
           : undefined,
@@ -553,11 +590,16 @@ export async function getDashboardOrders(
       desc(orders.promisedDate),
       asc(orders.code),
     )
-    .limit(DASHBOARD_LIMIT);
+    .$dynamic();
+  // Payment status comes from totals worked out in code (pricing.ts), so that filter
+  // runs after loading: load every match, then keep the first DASHBOARD_LIMIT.
+  const rows = await (filters.payment
+    ? listQuery
+    : listQuery.limit(DASHBOARD_LIMIT));
 
   const ids = rows.map((r) => r.id);
   if (ids.length === 0) return [];
-  const [items, stages, shipping, totals] = await Promise.all([
+  const [items, stages, latestShipments, totals, paid] = await Promise.all([
     db
       .select({
         id: orderItems.id,
@@ -600,15 +642,28 @@ export async function getDashboardOrders(
         ),
       )
       .orderBy(asc(productionStages.position)),
+    // Each order's current shipment: the latest (as in src/db/order-status.ts).
     db
-      .select({
+      .selectDistinctOn([shipments.orderId], {
         orderId: shipments.orderId,
-        hasAwb: sql<boolean>`bool_or(${isNotNull(shipments.awb)})`,
+        partnerId: shipments.deliveryPartnerId,
+        partnerName: deliveryPartners.name,
+        template: deliveryPartners.trackingUrlTemplate,
+        awb: shipments.awb,
       })
       .from(shipments)
+      .innerJoin(
+        deliveryPartners,
+        eq(deliveryPartners.id, shipments.deliveryPartnerId),
+      )
       .where(inArray(shipments.orderId, ids))
-      .groupBy(shipments.orderId),
+      .orderBy(
+        shipments.orderId,
+        desc(shipments.createdAt),
+        desc(shipments.id),
+      ),
     totalsFor(rows),
+    netPaidByOrder(ids),
   ]);
 
   const stagesOf = new Map<string, Stage[]>();
@@ -639,26 +694,43 @@ export async function getDashboardOrders(
       },
     ]);
   }
-  const shippingOf = new Map(shipping.map((s) => [s.orderId, s.hasAwb]));
+  const shipmentOf = new Map(latestShipments.map((s) => [s.orderId, s]));
 
-  return rows.map((row) => ({
-    id: row.id,
-    code: row.code,
-    status: row.status,
-    priority: row.priority,
-    orderDate: row.orderDate,
-    promisedDate: row.promisedDate,
-    total: totals.get(row.id)?.total ?? 0,
-    customer: {
-      id: row.customerId,
-      name: customerName(row),
-      mobile: row.mobile,
-      instagramHandle: row.instagramHandle,
-    },
-    items: itemsOf.get(row.id) ?? [],
-    hasShipment: shippingOf.has(row.id),
-    hasAwb: shippingOf.get(row.id) ?? false,
-  }));
+  const cards: DashboardOrder[] = rows.map((row) => {
+    const shipment = shipmentOf.get(row.id);
+    return {
+      id: row.id,
+      code: row.code,
+      status: row.status,
+      priority: row.priority,
+      orderDate: row.orderDate,
+      promisedDate: row.promisedDate,
+      total: totals.get(row.id)?.total ?? 0,
+      paid: paid.get(row.id) ?? 0,
+      customer: {
+        id: row.customerId,
+        name: customerName(row),
+        mobile: row.mobile,
+        instagramHandle: row.instagramHandle,
+      },
+      items: itemsOf.get(row.id) ?? [],
+      hasShipment: shipment !== undefined,
+      hasAwb: shipment?.awb != null,
+      shipment: shipment
+        ? {
+            partnerId: shipment.partnerId,
+            partnerName: shipment.partnerName,
+            awb: shipment.awb,
+            trackingUrl: trackingUrl(shipment.template, shipment.awb),
+          }
+        : null,
+    };
+  });
+  return filters.payment
+    ? cards
+        .filter((o) => orderPayment(o).state === filters.payment)
+        .slice(0, DASHBOARD_LIMIT)
+    : cards;
 }
 
 export type DashboardChoice = { id: string; name: string };
@@ -668,12 +740,13 @@ export type DashboardFilterChoices = {
   products: DashboardChoice[];
   categories: DashboardChoice[];
   colours: DashboardChoice[];
+  partners: DashboardChoice[];
 };
 
 /** Dropdown choices for the dashboard filters: only what some order uses. */
 export async function getDashboardFilterChoices(): Promise<DashboardFilterChoices> {
   await requireUser();
-  const [customerRows, productRows, categoryRows, colourRows] =
+  const [customerRows, productRows, categoryRows, colourRows, partnerRows] =
     await Promise.all([
       db
         .select({
@@ -728,11 +801,27 @@ export async function getDashboardFilterChoices(): Promise<DashboardFilterChoice
           ),
         )
         .orderBy(asc(listItems.sortOrder), byName(listItems.name)),
+      db
+        .select({ id: deliveryPartners.id, name: deliveryPartners.name })
+        .from(deliveryPartners)
+        .where(
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(shipments)
+              .where(eq(shipments.deliveryPartnerId, deliveryPartners.id)),
+          ),
+        )
+        .orderBy(
+          asc(deliveryPartners.sortOrder),
+          byName(deliveryPartners.name),
+        ),
     ]);
   return {
     customers: customerRows.map((c) => ({ id: c.id, name: customerName(c) })),
     products: productRows,
     categories: categoryRows,
     colours: colourRows,
+    partners: partnerRows,
   };
 }

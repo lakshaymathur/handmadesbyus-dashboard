@@ -1,4 +1,12 @@
 import { daysBetween, type DateOnly } from "@/lib/dates";
+import {
+  PAYMENT_STATE_LABELS,
+  PAYMENT_STATES,
+  paymentSummary,
+  type PaymentState,
+  type PaymentSummary,
+} from "@/features/payments/balance";
+import { formatMoney } from "@/lib/money";
 import { dateParam, idParam, oneParam } from "@/lib/url-params";
 import {
   OPEN_STATUSES,
@@ -24,6 +32,8 @@ export const GROUP_BYS = [
   "promised",
   "customer",
   "product",
+  "payment",
+  "partner",
 ] as const;
 export type GroupBy = (typeof GROUP_BYS)[number];
 
@@ -33,6 +43,8 @@ export const GROUP_LABELS: Record<GroupBy, string> = {
   promised: "Promised date",
   customer: "Customer",
   product: "Product",
+  payment: "Payment",
+  partner: "Delivery partner",
 };
 
 export const VIEWS = ["cards", "board"] as const;
@@ -46,6 +58,8 @@ export type DashboardFilters = {
   productId?: string;
   categoryId?: string;
   colourId?: string;
+  partnerId?: string;
+  payment?: PaymentState;
   orderFrom?: DateOnly;
   orderTo?: DateOnly;
   promisedFrom?: DateOnly;
@@ -95,6 +109,8 @@ export function parseDashboardFilters(params: Params): DashboardFilters {
     productId: idParam(params.product),
     categoryId: idParam(params.category),
     colourId: idParam(params.colour),
+    partnerId: idParam(params.partner),
+    payment: PAYMENT_STATES.find((p) => p === oneParam(params.payment)),
     orderFrom: dateParam(params.orderFrom),
     orderTo: dateParam(params.orderTo),
     promisedFrom: dateParam(params.promisedFrom),
@@ -122,6 +138,8 @@ export function dashboardUrl(filters: DashboardFilters): string {
     ["product", filters.productId],
     ["category", filters.categoryId],
     ["colour", filters.colourId],
+    ["partner", filters.partnerId],
+    ["payment", filters.payment],
     ["orderFrom", filters.orderFrom],
     ["orderTo", filters.orderTo],
     ["promisedFrom", filters.promisedFrom],
@@ -152,6 +170,8 @@ export function extraFilterCount(filters: DashboardFilters): number {
     filters.productId,
     filters.categoryId,
     filters.colourId,
+    filters.partnerId,
+    filters.payment,
     filters.orderFrom || filters.orderTo,
     filters.promisedFrom || filters.promisedTo,
     filters.overdue,
@@ -181,6 +201,8 @@ export type DashboardOrder = {
   orderDate: DateOnly;
   promisedDate: DateOnly;
   total: number;
+  /** Net paid (payments minus refunds). */
+  paid: number;
   customer: {
     id: string;
     name: string;
@@ -190,7 +212,36 @@ export type DashboardOrder = {
   items: DashboardItem[];
   hasShipment: boolean;
   hasAwb: boolean;
+  /** The current (latest) shipment, if any. */
+  shipment: {
+    partnerId: string;
+    partnerName: string;
+    awb: string | null;
+    trackingUrl: string | null;
+  } | null;
 };
+
+/** Paid / due for a card (§3.1 "₹1,200 · ₹500 due"). */
+export function orderPayment(order: DashboardOrder): PaymentSummary {
+  return paymentSummary(order);
+}
+
+/**
+ * Whether the card offers "Record payment" (money still due) or "Record refund" (money
+ * owed back). Nothing once it's settled.
+ */
+export function offersPayment(order: DashboardOrder): boolean {
+  return orderPayment(order).due !== 0;
+}
+
+/** "₹500 due", "Paid", "₹200 refund due"; null for a cancelled order with nothing kept. */
+export function paymentLabel(order: DashboardOrder): string | null {
+  const { due, state } = orderPayment(order);
+  if (order.status === "cancelled" && due === 0) return null;
+  if (state === "paid") return "Paid";
+  if (state === "refund_due") return `${formatMoney(-due)} refund due`;
+  return `${formatMoney(due)} due`;
+}
 
 /** The promised date relative to today: "today", "tomorrow", "in 3 days", "2 days late". */
 export function relativeDue(promised: DateOnly, today: DateOnly): string {
@@ -286,6 +337,9 @@ export function quickAction(order: DashboardOrder): QuickAction | null {
 
 // --- Grouping -------------------------------------------------------------------
 
+/** The partner group's key for orders without a shipment. */
+const NO_PARTNER = "no-partner";
+
 export type OrderGroup = {
   key: string;
   label: string;
@@ -360,6 +414,28 @@ export function groupOrders(
           order,
         );
         break;
+      case "payment": {
+        const { state } = orderPayment(order);
+        add(
+          state,
+          PAYMENT_STATE_LABELS[state],
+          PAYMENT_STATES.indexOf(state),
+          order,
+        );
+        break;
+      }
+      case "partner":
+        if (order.shipment) {
+          add(
+            order.shipment.partnerId,
+            order.shipment.partnerName,
+            order.shipment.partnerName.toLowerCase(),
+            order,
+          );
+        } else {
+          add(NO_PARTNER, "No shipment yet", "", order);
+        }
+        break;
       case "product": {
         const seen = new Set<string>();
         for (const item of order.items) {
@@ -377,10 +453,13 @@ export function groupOrders(
     }
   }
   return [...groups.entries()]
-    .sort(([, a], [, b]) =>
-      typeof a.rank === "number" && typeof b.rank === "number"
-        ? a.rank - b.rank
-        : String(a.rank).localeCompare(String(b.rank), "en-IN"),
+    .sort(
+      ([keyA, a], [keyB, b]) =>
+        // "No shipment yet" goes after the partners.
+        Number(keyA === NO_PARTNER) - Number(keyB === NO_PARTNER) ||
+        (typeof a.rank === "number" && typeof b.rank === "number"
+          ? a.rank - b.rank
+          : String(a.rank).localeCompare(String(b.rank), "en-IN")),
     )
     .map(([key, g]) => ({ key, label: g.label, orders: g.orders }));
 }
