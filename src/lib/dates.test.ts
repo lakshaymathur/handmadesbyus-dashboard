@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatYearMonth,
+  isYearMonth,
+  monthOf,
+  monthRange,
+  shiftMonth,
   dateOnlyField,
   formatDate,
   formatDateOnly,
@@ -114,5 +119,27 @@ describe("settledDateInput", () => {
     expect(settledDateInput("0002-11-01")).toBeNull();
     expect(settledDateInput("0202-11-01")).toBeNull();
     expect(settledDateInput("2026-11-01")).toBe("2026-11-01");
+  });
+});
+
+describe("calendar months", () => {
+  it("checks, shifts and spans months", () => {
+    expect(isYearMonth("2026-11")).toBe(true);
+    expect(isYearMonth("2026-13")).toBe(false);
+    expect(isYearMonth("2026-1")).toBe(false);
+    expect(monthOf("2026-11-15")).toBe("2026-11");
+    expect(shiftMonth("2026-11", 2)).toBe("2027-01");
+    expect(shiftMonth("2026-01", -1)).toBe("2025-12");
+    expect(shiftMonth("2026-03", -14)).toBe("2025-01");
+    expect(monthRange("2028-02")).toEqual({
+      from: "2028-02-01",
+      to: "2028-02-29",
+    });
+    expect(monthRange("2026-12")).toEqual({
+      from: "2026-12-01",
+      to: "2026-12-31",
+    });
+    expect(formatYearMonth("2026-11")).toBe("November 2026");
+    expect(formatYearMonth("2026-01", { short: true })).toBe("Jan 26");
   });
 });

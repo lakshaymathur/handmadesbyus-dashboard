@@ -126,3 +126,59 @@ export function parseDisplayDate(text: string): DateOnly | null {
 export function dateOnlyField() {
   return z.string().refine(isDateOnly, { message: "Enter a valid date" });
 }
+
+/** A calendar month, "YYYY-MM" (expenses and financials periods). */
+export type YearMonth = string;
+
+/** True for "YYYY-MM" with a month 01–12. */
+export function isYearMonth(value: string): value is YearMonth {
+  const m = /^(\d{4})-(\d{2})$/.exec(value);
+  return !!m && Number(m[2]) >= 1 && Number(m[2]) <= 12;
+}
+
+/** The month a date falls in: "2026-11-15" → "2026-11". */
+export function monthOf(date: DateOnly): YearMonth {
+  return date.slice(0, 7);
+}
+
+/** `n` months later (or earlier, for negative `n`). */
+export function shiftMonth(month: YearMonth, n: number): YearMonth {
+  const [y, m] = month.split("-").map(Number);
+  const index = (y ?? 0) * 12 + (m ?? 1) - 1 + n;
+  return `${String(Math.floor(index / 12)).padStart(4, "0")}-${String((index % 12) + 1).padStart(2, "0")}`;
+}
+
+/** First and last day of a month, inclusive. */
+export function monthRange(month: YearMonth): { from: DateOnly; to: DateOnly } {
+  const [y, m] = month.split("-").map(Number);
+  const last = new Date(Date.UTC(y ?? 0, m ?? 1, 0)).getUTCDate();
+  return {
+    from: `${month}-01`,
+    to: `${month}-${String(last).padStart(2, "0")}`,
+  };
+}
+
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** "2026-11" → "November 2026"; `short` → "Nov 26". */
+export function formatYearMonth(
+  month: YearMonth,
+  { short = false }: { short?: boolean } = {},
+): string {
+  const [y, m] = month.split("-");
+  const name = MONTH_NAMES[Number(m) - 1] ?? "";
+  return short ? `${name.slice(0, 3)} ${(y ?? "").slice(2)}` : `${name} ${y}`;
+}

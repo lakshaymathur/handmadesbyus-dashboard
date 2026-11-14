@@ -1,4 +1,4 @@
-import { ChevronRight, Settings, Truck } from "lucide-react";
+import { ChevronRight, Receipt, Settings, Truck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SignOutButton } from "@/features/auth/components/sign-out-button";
@@ -15,6 +15,14 @@ export default function MorePage() {
       >
         <Truck className="size-4 text-muted-foreground" aria-hidden />
         <span className="flex-1">Shipping</span>
+        <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+      </Link>
+      <Link
+        href="/expenses"
+        className="flex h-12 items-center gap-3 rounded-lg border px-3 hover:bg-muted"
+      >
+        <Receipt className="size-4 text-muted-foreground" aria-hidden />
+        <span className="flex-1">Expenses</span>
         <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
       </Link>
       <Link
