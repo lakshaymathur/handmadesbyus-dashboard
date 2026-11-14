@@ -72,6 +72,19 @@ export async function getOrderShipments(
 
 export type ShipmentChoice = { id: string; name: string; active: boolean };
 
+/** Delivery partners, inactive ones included (the shipping screen's filter). */
+export async function getDeliveryPartnerChoices(): Promise<ShipmentChoice[]> {
+  await requireUser();
+  return db
+    .select({
+      id: deliveryPartners.id,
+      name: deliveryPartners.name,
+      active: deliveryPartners.active,
+    })
+    .from(deliveryPartners)
+    .orderBy(asc(deliveryPartners.sortOrder), byName(deliveryPartners.name));
+}
+
 /** Delivery partners and aggregators for the shipment form, inactive ones included. */
 export async function getShipmentChoices(): Promise<{
   partners: ShipmentChoice[];

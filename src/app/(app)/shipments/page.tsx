@@ -7,8 +7,8 @@ import { PageSection } from "@/components/page-section";
 import { ShipmentFilterBar } from "@/features/shipments/components/shipment-filters";
 import { parseShipmentFilters } from "@/features/shipments/list";
 import {
+  getDeliveryPartnerChoices,
   getPickupQueue,
-  getShipmentChoices,
   getShipmentList,
   SHIPMENT_LIST_LIMIT,
 } from "@/features/shipments/queries";
@@ -86,8 +86,8 @@ async function ShipmentList({
   searchParams,
 }: Pick<PageProps<"/shipments">, "searchParams">) {
   const filters = parseShipmentFilters(await searchParams);
-  const [{ partners }, list] = await Promise.all([
-    getShipmentChoices(),
+  const [partners, list] = await Promise.all([
+    getDeliveryPartnerChoices(),
     getShipmentList(filters),
   ]);
   return (

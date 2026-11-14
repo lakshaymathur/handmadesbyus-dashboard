@@ -221,22 +221,19 @@ export type DashboardOrder = {
   } | null;
 };
 
-/** Paid / due for a card (§3.1 "₹1,200 · ₹500 due"). */
-export function orderPayment(order: DashboardOrder): PaymentSummary {
-  return paymentSummary(order);
-}
-
 /**
  * Whether the card offers "Record payment" (money still due) or "Record refund" (money
  * owed back). Nothing once it's settled.
  */
-export function offersPayment(order: DashboardOrder): boolean {
-  return orderPayment(order).due !== 0;
+export function offersPayment(summary: PaymentSummary): boolean {
+  return summary.due !== 0;
 }
 
 /** "₹500 due", "Paid", "₹200 refund due"; null for a cancelled order with nothing kept. */
-export function paymentLabel(order: DashboardOrder): string | null {
-  const { due, state } = orderPayment(order);
+export function paymentLabel(
+  order: DashboardOrder,
+  { due, state }: PaymentSummary = paymentSummary(order),
+): string | null {
   if (order.status === "cancelled" && due === 0) return null;
   if (state === "paid") return "Paid";
   if (state === "refund_due") return `${formatMoney(-due)} refund due`;
@@ -415,7 +412,7 @@ export function groupOrders(
         );
         break;
       case "payment": {
-        const { state } = orderPayment(order);
+        const { state } = paymentSummary(order);
         add(
           state,
           PAYMENT_STATE_LABELS[state],

@@ -5,9 +5,14 @@ import { refresh } from "next/cache";
 import { db } from "@/db/client";
 import type { Executor } from "@/db/connect";
 import { uniqueViolation } from "@/db/errors";
-import { lockOrder, OrderRuleError } from "@/db/order-status";
+import { isShippingStatus, lockOrder } from "@/db/order-status";
 import { deliveryPartners, listItems, shipments } from "@/db/schema";
-import { ActionError, assertFound, authedAction } from "@/lib/auth/action";
+import {
+  ActionError,
+  assertFound,
+  authedAction,
+  found,
+} from "@/lib/auth/action";
 import {
   addShipmentSchema,
   shipmentIdSchema,
@@ -44,15 +49,6 @@ function columns(v: ShipmentValues) {
     heightMm: v.height,
     dispatchDate: v.dispatchDate,
   };
-}
-
-async function lockOrderOrFail(tx: Executor, orderId: string) {
-  try {
-    return await lockOrder(tx, orderId);
-  } catch (error) {
-    if (error instanceof OrderRuleError) throw new ActionError(error.message);
-    throw error;
-  }
 }
 
 /**
@@ -114,7 +110,7 @@ export const addShipment = authedAction(
   async ({ orderId, ...values }, { audit }) => {
     await saving(() =>
       db.transaction(async (tx) => {
-        const { status } = await lockOrderOrFail(tx, orderId);
+        const { status } = await lockOrder(tx, orderId);
         if (status === "cancelled") {
           throw new ActionError(
             "This order is cancelled. Move it back before shipping it.",
@@ -136,18 +132,20 @@ export const updateShipment = authedAction(
   async ({ id, ...values }, { audit }) => {
     await saving(() =>
       db.transaction(async (tx) => {
-        const [current] = await tx
-          .select({
-            orderId: shipments.orderId,
-            status: shipments.status,
-            deliveryPartnerId: shipments.deliveryPartnerId,
-            aggregatorId: shipments.aggregatorId,
-          })
-          .from(shipments)
-          .where(eq(shipments.id, id));
-        assertFound(current ? [current] : []);
-        if (!current) return;
-        await lockOrderOrFail(tx, current.orderId);
+        const current = found(
+          (
+            await tx
+              .select({
+                orderId: shipments.orderId,
+                status: shipments.status,
+                deliveryPartnerId: shipments.deliveryPartnerId,
+                aggregatorId: shipments.aggregatorId,
+              })
+              .from(shipments)
+              .where(eq(shipments.id, id))
+          )[0],
+        );
+        await lockOrder(tx, current.orderId);
         // DB CHECK shipments_awb_required: only a docket can be without an AWB.
         if (current.status !== "docket_raised" && values.awb === null) {
           throw new ActionError("This shipment has gone out: keep its AWB.", {
@@ -174,13 +172,15 @@ export const updateShipment = authedAction(
  */
 export const deleteShipment = authedAction(shipmentIdSchema, async ({ id }) => {
   await db.transaction(async (tx) => {
-    const [current] = await tx
-      .select({ orderId: shipments.orderId, status: shipments.status })
-      .from(shipments)
-      .where(eq(shipments.id, id));
-    assertFound(current ? [current] : []);
-    if (!current) return;
-    const { status } = await lockOrderOrFail(tx, current.orderId);
+    const current = found(
+      (
+        await tx
+          .select({ orderId: shipments.orderId, status: shipments.status })
+          .from(shipments)
+          .where(eq(shipments.id, id))
+      )[0],
+    );
+    const { status } = await lockOrder(tx, current.orderId);
     if (current.status !== "docket_raised") {
       throw new ActionError(
         "This shipment has gone out, so it stays on record.",
@@ -192,10 +192,7 @@ export const deleteShipment = authedAction(shipmentIdSchema, async ({ id }) => {
       .where(eq(shipments.orderId, current.orderId))
       .orderBy(desc(shipments.createdAt), desc(shipments.id))
       .limit(1);
-    if (
-      latest?.id === id &&
-      ["docket_raised", "in_transit", "delivered", "returned"].includes(status)
-    ) {
+    if (latest?.id === id && isShippingStatus(status)) {
       throw new ActionError(
         "The order's status depends on this shipment. Move the order back to Ready for pickup first.",
       );

@@ -7,7 +7,6 @@ import { cn } from "@/lib/utils";
 import {
   itemLabel,
   offersPayment,
-  orderPayment,
   paymentLabel,
   productionSummary,
   quickAction,
@@ -15,6 +14,7 @@ import {
   type DashboardOrder,
 } from "../dashboard";
 import { deadlineFlag, OPEN_STATUSES } from "../lifecycle";
+import { paymentSummary } from "@/features/payments/balance";
 import { RecordPaymentButton } from "@/features/payments/components/record-payment-button";
 import { QuickActionButton } from "./quick-action-button";
 import { StatusBadge } from "./status-badge";
@@ -58,7 +58,8 @@ export function OrderCard({
       ? productionSummary(order.items)
       : null;
   const action = quickAction(order);
-  const payment = paymentLabel(order);
+  const money = paymentSummary(order);
+  const payment = paymentLabel(order, money);
 
   return (
     <article className="relative flex flex-col gap-2 rounded-lg border bg-card p-3 hover:bg-muted/50">
@@ -192,14 +193,14 @@ export function OrderCard({
         </p>
       )}
 
-      {!compact && (action || offersPayment(order)) && (
+      {!compact && (action || offersPayment(money)) && (
         <div className="relative z-10 flex flex-col gap-2">
           {action && <QuickActionButton orderId={order.id} action={action} />}
-          {offersPayment(order) && (
+          {offersPayment(money) && (
             <RecordPaymentButton
               orderId={order.id}
               orderCode={order.code}
-              summary={orderPayment(order)}
+              summary={money}
               today={today}
             />
           )}

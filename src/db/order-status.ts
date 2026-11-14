@@ -5,6 +5,7 @@ import {
   type OrderStatus,
 } from "@/features/orders/lifecycle";
 import { todayIST, type DateOnly } from "@/lib/dates";
+import { UserFacingError } from "@/lib/errors";
 import type { Executor } from "./connect";
 import {
   orderItems,
@@ -19,7 +20,7 @@ import {
 // writes a status_history row. Call these inside the caller's transaction.
 
 /** A rule stopped the change; the message is written for the person who tried it. */
-export class OrderRuleError extends Error {
+export class OrderRuleError extends UserFacingError {
   constructor(message: string) {
     super(message);
     this.name = "OrderRuleError";
@@ -94,7 +95,10 @@ const SHIPPING_STATUSES = [
 ] as const satisfies readonly OrderStatus[];
 type ShippingStatus = (typeof SHIPPING_STATUSES)[number];
 
-function isShippingStatus(status: OrderStatus): status is ShippingStatus {
+/** Docket raised, In transit, Delivered, Returned: statuses that need a shipment. */
+export function isShippingStatus(
+  status: OrderStatus,
+): status is ShippingStatus {
   return (SHIPPING_STATUSES as readonly OrderStatus[]).includes(status);
 }
 
@@ -102,8 +106,9 @@ function isShippingStatus(status: OrderStatus): status is ShippingStatus {
  * Keeps shipments in step with the order (§2.7). Entering a shipping status moves the
  * latest shipment there, with the delivered date on delivery. A shipment without an AWB
  * stays at Docket raised (a hand-over can deliver an order whose docket never got one).
- * Leaving Delivered for a non-shipping status (a correction) puts delivered shipments
- * back In transit, so no shipment claims a delivery the order no longer has.
+ * Moving back to a non-shipping status (a correction) puts the latest shipment back to
+ * Docket raised, and any other delivered one back In transit, so no shipment claims a
+ * dispatch or delivery the order no longer has.
  */
 async function syncShipments(
   tx: Executor,
@@ -112,7 +117,18 @@ async function syncShipments(
   deliveredDate: DateOnly | null,
   userId: string,
 ): Promise<void> {
+  const latest = await latestShipment(tx, orderId);
   if (!isShippingStatus(to)) {
+    if (latest) {
+      await tx
+        .update(shipments)
+        .set({
+          status: "docket_raised",
+          deliveredDate: null,
+          updatedBy: userId,
+        })
+        .where(eq(shipments.id, latest.id));
+    }
     await tx
       .update(shipments)
       .set({ status: "in_transit", deliveredDate: null, updatedBy: userId })
@@ -121,7 +137,6 @@ async function syncShipments(
       );
     return;
   }
-  const latest = await latestShipment(tx, orderId);
   if (!latest || (latest.awb === null && to !== "docket_raised")) return;
   await tx
     .update(shipments)

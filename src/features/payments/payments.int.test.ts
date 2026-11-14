@@ -152,6 +152,25 @@ describe("payments", () => {
     expect(stats).toMatchObject({ balanceDue: 198_000, refundDue: 30_000 });
   });
 
+  it("clears a cancelled order's refund owed once it's refunded", async () => {
+    const orderId = await createTestOrder();
+    await addPayment(pay(orderId)); // ₹500
+    await changeStatus({
+      orderId,
+      to: "cancelled",
+      note: "",
+      deliveredDate: "",
+      cancelReason: "Changed their mind",
+      refundOwed: true,
+    });
+    const refundOwed = async () =>
+      (await db.select({ r: orders.refundOwed }).from(orders))[0]?.r;
+    await addPayment(pay(orderId, { amount: "200", type: "refund" }));
+    expect(await refundOwed()).toBe(true); // ₹300 still kept
+    await addPayment(pay(orderId, { amount: "300", type: "refund" }));
+    expect(await refundOwed()).toBe(false);
+  });
+
   it("needs a signed-in user", async () => {
     const orderId = await createTestOrder();
     await signOutTestUser();

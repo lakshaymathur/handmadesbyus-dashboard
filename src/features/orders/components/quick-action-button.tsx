@@ -39,7 +39,7 @@ export function QuickActionButton({
   }
 
   return (
-    <div className="relative z-10 flex flex-col gap-2">
+    <div className="flex flex-col gap-2">
       <Button
         type="button"
         variant="outline"

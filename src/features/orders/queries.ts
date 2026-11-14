@@ -45,8 +45,8 @@ import { photoUrl } from "@/lib/photo-url";
 import { formatCustomerId } from "@/lib/ids";
 import { customerName } from "@/features/customers/format";
 import type { DateOnly } from "@/lib/dates";
+import { paymentSummary } from "@/features/payments/balance";
 import {
-  orderPayment,
   statusesToShow,
   type DashboardFilters,
   type DashboardItem,
@@ -551,17 +551,16 @@ export async function getDashboardOrders(
         filters.colourId
           ? itemMatches(eq(products.colourId, filters.colourId))
           : undefined,
+        // The current (latest) shipment's partner, as the card and grouping show.
         filters.partnerId
-          ? exists(
+          ? eq(
               db
-                .select({ one: sql`1` })
+                .select({ partner: shipments.deliveryPartnerId })
                 .from(shipments)
-                .where(
-                  and(
-                    eq(shipments.orderId, orders.id),
-                    eq(shipments.deliveryPartnerId, filters.partnerId),
-                  ),
-                ),
+                .where(eq(shipments.orderId, orders.id))
+                .orderBy(desc(shipments.createdAt), desc(shipments.id))
+                .limit(1),
+              filters.partnerId,
             )
           : undefined,
         filters.orderFrom
@@ -728,7 +727,7 @@ export async function getDashboardOrders(
   });
   return filters.payment
     ? cards
-        .filter((o) => orderPayment(o).state === filters.payment)
+        .filter((o) => paymentSummary(o).state === filters.payment)
         .slice(0, DASHBOARD_LIMIT)
     : cards;
 }

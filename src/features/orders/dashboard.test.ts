@@ -15,6 +15,7 @@ import {
   type DashboardItem,
   type DashboardOrder,
 } from "./dashboard";
+import { paymentSummary } from "@/features/payments/balance";
 import { ORDER_STATUSES } from "./lifecycle";
 
 const UUID = "0b9c6f5e-4f0a-4c1e-9a43-7d4d0d7f3a11";
@@ -293,14 +294,14 @@ describe("paymentLabel / offersPayment", () => {
     expect(paymentLabel(order({ total: 120_000, paid: 130_000 }))).toBe(
       "₹100 refund due",
     );
-    expect(offersPayment(order({ total: 120_000, paid: 120_000 }))).toBe(false);
-    expect(offersPayment(order({ total: 120_000, paid: 0 }))).toBe(true);
+    expect(offersPayment(paymentSummary(order({ paid: 120_000 })))).toBe(false);
+    expect(offersPayment(paymentSummary(order({ paid: 0 })))).toBe(true);
   });
 
   it("says nothing for a cancelled order with nothing kept", () => {
     const cancelled = order({ status: "cancelled", paid: 0 });
     expect(paymentLabel(cancelled)).toBeNull();
-    expect(offersPayment(cancelled)).toBe(false);
+    expect(offersPayment(paymentSummary(cancelled))).toBe(false);
     expect(paymentLabel(order({ status: "cancelled", paid: 20_000 }))).toBe(
       "₹200 refund due",
     );

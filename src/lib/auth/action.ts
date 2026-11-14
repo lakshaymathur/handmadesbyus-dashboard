@@ -1,5 +1,6 @@
 import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
+import { UserFacingError } from "@/lib/errors";
 import { toFormErrors } from "@/lib/validation";
 import { requireUser, type CurrentUser } from "./session";
 
@@ -12,12 +13,9 @@ export type ActionResult<T> =
   | { ok: false; error: string; fieldErrors?: Record<string, string[]> };
 
 /** An error whose message is safe to show the user (e.g. "Mobile number already exists"). */
-export class ActionError extends Error {
-  constructor(
-    message: string,
-    readonly fieldErrors?: Record<string, string[]>,
-  ) {
-    super(message);
+export class ActionError extends UserFacingError {
+  constructor(message: string, fieldErrors?: Record<string, string[]>) {
+    super(message, fieldErrors);
     this.name = "ActionError";
   }
 }
@@ -31,6 +29,15 @@ export function assertFound(
   message = "That entry no longer exists. Reload the page.",
 ): void {
   if (rows.length === 0) throw new ActionError(message);
+}
+
+/** The row a SELECT found, or a "no longer exists" ActionError. */
+export function found<T>(
+  row: T | undefined,
+  message = "That entry no longer exists. Reload the page.",
+): T {
+  if (row === undefined) throw new ActionError(message);
+  return row;
 }
 
 export type ActionContext = {
@@ -85,7 +92,8 @@ export function authedAction<Schema extends z.ZodType, Data>(
       return { ok: true, data: await handler(parsed.data, ctx) };
     } catch (error) {
       unstable_rethrow(error); // let redirect() / notFound() through
-      if (error instanceof ActionError) {
+      // ActionError, and rule errors thrown below actions (e.g. OrderRuleError).
+      if (error instanceof UserFacingError) {
         return {
           ok: false,
           error: error.message,

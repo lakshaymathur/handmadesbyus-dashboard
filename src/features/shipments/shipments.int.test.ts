@@ -174,10 +174,10 @@ describe("shipments", () => {
       deliveredDate: "2026-11-12",
     });
 
-    // A correction back to production un-delivers the shipment.
+    // A correction back to production puts the shipment back to a docket.
     await status(orderId, "in_production");
     expect((await getOrderShipments(orderId))[0]).toMatchObject({
-      status: "in_transit",
+      status: "docket_raised",
       deliveredDate: null,
     });
   });
@@ -223,7 +223,9 @@ describe("shipments", () => {
         "The order's status depends on this shipment. Move the order back to Ready for pickup first.",
     });
     await status(orderId, "in_transit");
-    await status(orderId, "ready_for_pickup");
+    await status(orderId, "returned");
+    await addShipment(form(orderId, { awb: "X2" }));
+    // The first one went out (and came back): it stays on record.
     expect(await deleteShipment({ id: shipment?.id ?? "" })).toMatchObject({
       ok: false,
       error: "This shipment has gone out, so it stays on record.",

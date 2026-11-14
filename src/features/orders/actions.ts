@@ -8,7 +8,6 @@ import type { Executor } from "@/db/connect";
 import { nextOrderCode } from "@/db/id-counters";
 import {
   changeOrderStatus,
-  OrderRuleError,
   recordOrderCreated,
   setItemStages,
 } from "@/db/order-status";
@@ -354,24 +353,12 @@ export const createOrder = authedAction(
   },
 );
 
-/** Runs a lifecycle change; a rule's refusal becomes a message for the person. */
-async function asRuleError<T>(change: () => Promise<T>): Promise<T> {
-  try {
-    return await change();
-  } catch (error) {
-    if (error instanceof OrderRuleError) throw new ActionError(error.message);
-    throw error;
-  }
-}
-
 /** Moves items to other production stages (forward or back), recording each move. */
 export const changeItemStages = authedAction(
   stageChangeSchema,
   async ({ orderId, items }, { user }) => {
-    await asRuleError(() =>
-      db.transaction((tx) =>
-        setItemStages(tx, { orderId, items, userId: user.id }),
-      ),
+    await db.transaction((tx) =>
+      setItemStages(tx, { orderId, items, userId: user.id }),
     );
     refresh();
   },
@@ -387,18 +374,16 @@ export const changeStatus = authedAction(
         deliveredDate: ["Can't be after today"],
       });
     }
-    await asRuleError(() =>
-      db.transaction((tx) =>
-        changeOrderStatus(tx, {
-          orderId: change.orderId,
-          to: change.to,
-          userId: user.id,
-          note: change.note,
-          deliveredDate,
-          cancelReason: change.cancelReason,
-          refundOwed: change.refundOwed,
-        }),
-      ),
+    await db.transaction((tx) =>
+      changeOrderStatus(tx, {
+        orderId: change.orderId,
+        to: change.to,
+        userId: user.id,
+        note: change.note,
+        deliveredDate,
+        cancelReason: change.cancelReason,
+        refundOwed: change.refundOwed,
+      }),
     );
     refresh();
   },
