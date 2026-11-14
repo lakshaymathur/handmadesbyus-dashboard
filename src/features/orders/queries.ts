@@ -498,6 +498,12 @@ export async function getCustomerOrders(
 export const DASHBOARD_LIMIT = 200;
 
 /**
+ * How many orders a payment filter looks through (it's applied after pricing them).
+ * Open orders sort first, so today's work is always in range.
+ */
+export const PAYMENT_FILTER_SCAN_LIMIT = 1000;
+
+/**
  * Orders for the dashboard (§3.1) matching `filters`, soonest promised first, at most
  * DASHBOARD_LIMIT, with what their cards show: items (thumbnail, colour, stage), totals
  * from the order's own snapshots, and shipment facts for the quick action.
@@ -591,10 +597,11 @@ export async function getDashboardOrders(
     )
     .$dynamic();
   // Payment status comes from totals worked out in code (pricing.ts), so that filter
-  // runs after loading: load every match, then keep the first DASHBOARD_LIMIT.
-  const rows = await (filters.payment
-    ? listQuery
-    : listQuery.limit(DASHBOARD_LIMIT));
+  // runs after loading: scan a bounded window (open orders first), then keep the
+  // first DASHBOARD_LIMIT matches.
+  const rows = await listQuery.limit(
+    filters.payment ? PAYMENT_FILTER_SCAN_LIMIT : DASHBOARD_LIMIT,
+  );
 
   const ids = rows.map((r) => r.id);
   if (ids.length === 0) return [];
