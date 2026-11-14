@@ -13,6 +13,7 @@ import {
   customers,
   customisationChoices,
   customisationOptions,
+  listItems,
   orderItemCustomisations,
   orderItems,
   orders,
@@ -32,7 +33,14 @@ import {
   createOrder,
   updateOrder,
 } from "./actions";
-import { getCustomerOrders, getOrder, getOrders } from "./queries";
+import { DEFAULT_FILTERS, type DashboardFilters } from "./dashboard";
+import {
+  getCustomerOrders,
+  getDashboardFilterChoices,
+  getDashboardOrders,
+  getOrder,
+  getOrders,
+} from "./queries";
 import { getOrderCatalogue } from "@/features/products/queries";
 import type { OrderInput, OrderItemInput } from "./schema";
 import { duplicateToInput, orderToInput } from "./to-input";
@@ -758,5 +766,163 @@ describe("a customer's orders", () => {
       .from(customers)
       .where(eq(customers.mobile, "9820000002"));
     expect((await getCustomerOrders(rohit[0]?.id ?? "")).orders).toEqual([]);
+  });
+});
+
+describe("the order dashboard", () => {
+  const TODAY = "2026-11-15";
+  const dashboard = (filters: Partial<DashboardFilters> = {}) =>
+    getDashboardOrders({ ...DEFAULT_FILTERS, ...filters }, TODAY);
+  const codes = async (filters: Partial<DashboardFilters> = {}) =>
+    (await dashboard(filters)).map((o) => o.code);
+  const pouchOnly = (): OrderItemInput => ({
+    productId: ids.pouch,
+    quantity: "1",
+    unitPrice: "350",
+    notes: "",
+    customisations: [],
+  });
+  const fatima = async () =>
+    (
+      await db
+        .select({ id: customers.id })
+        .from(customers)
+        .where(eq(customers.mobile, "9830000003"))
+    )[0]?.id ?? "";
+
+  it("hides delivered and cancelled by default, soonest promised first", async () => {
+    const later = await create({ promisedDate: "2026-11-25" }); // 0001
+    await create({ promisedDate: "2026-11-20" }); // 0002
+    const cancelled = await create({ promisedDate: "2026-11-18" }); // 0003
+    await changeStatus({
+      orderId: cancelled,
+      to: "cancelled",
+      note: "",
+      deliveredDate: "",
+      cancelReason: "Changed their mind",
+      refundOwed: false,
+    });
+    await changeStatus({
+      orderId: later,
+      to: "on_hold",
+      note: "",
+      deliveredDate: "",
+      cancelReason: "",
+      refundOwed: false,
+    });
+    expect(await codes()).toEqual(["HMU-2611-0002", "HMU-2611-0001"]);
+    expect(
+      await codes({
+        statuses: ["in_production", "on_hold", "cancelled", "delivered"],
+      }),
+    ).toEqual(["HMU-2611-0003", "HMU-2611-0002", "HMU-2611-0001"]);
+    expect(await codes({ statuses: ["on_hold"] })).toEqual(["HMU-2611-0001"]);
+  });
+
+  it("shows what the card needs", async () => {
+    const id = await create();
+    const [card] = await dashboard();
+    const detail = await getOrder(id);
+    expect(card).toMatchObject({
+      id,
+      code: "HMU-2611-0001",
+      status: "in_production",
+      priority: "urgent",
+      promisedDate: "2026-11-25",
+      total: detail?.totals.total,
+      customer: {
+        id: ids.customer,
+        name: "Ananya Sharma",
+        mobile: "9810000001",
+        instagramHandle: "ananya.creates",
+      },
+      hasShipment: false,
+      hasAwb: false,
+    });
+    expect(card?.items).toMatchObject([
+      {
+        productId: ids.squareBox,
+        productName: "Square Box – Red Floral",
+        colourName: "Red",
+        quantity: 2,
+        stage: { name: "Not started" },
+        finished: false,
+      },
+      { productId: ids.pouch, colourName: "Emerald", quantity: 1 },
+    ]);
+    expect(card?.items[0]?.stages.length).toBeGreaterThan(1);
+    expect(card?.items.map((i) => i.categoryId)).toEqual(
+      detail?.items.map((i) => i.categoryId),
+    );
+  });
+
+  it("searches by code, name, mobile and Instagram handle", async () => {
+    await create(); // 0001, Ananya
+    await create({ customerId: await fatima() }); // 0002
+    expect(await codes({ q: "0002" })).toEqual(["HMU-2611-0002"]);
+    expect(await codes({ q: "ananya sharma" })).toEqual(["HMU-2611-0001"]);
+    expect(await codes({ q: "+91 98300 00003" })).toEqual(["HMU-2611-0002"]);
+    expect(await codes({ q: "@Fatima_G" })).toEqual(["HMU-2611-0002"]);
+    expect(await codes({ q: "https://instagram.com/ananya.creates/" })).toEqual(
+      ["HMU-2611-0001"],
+    );
+    expect(await codes({ q: "nobody" })).toEqual([]);
+  });
+
+  it("filters by customer, product, category, colour and dates", async () => {
+    const both = await create({
+      orderDate: "2026-11-01",
+      promisedDate: "2026-11-05",
+    }); // 0001: box + pouch, overdue
+    await create({
+      customerId: await fatima(),
+      orderDate: "2026-11-10",
+      promisedDate: "2026-11-30",
+      items: [pouchOnly()],
+    }); // 0002: pouch only
+    const boxCategory = (await getOrder(both))?.items[0]?.categoryId;
+    const [red] = await db
+      .select({ id: listItems.id })
+      .from(listItems)
+      .where(eq(listItems.name, "Red"));
+
+    expect(await codes({ customerId: ids.customer })).toEqual([
+      "HMU-2611-0001",
+    ]);
+    expect(await codes({ productId: ids.pouch })).toEqual([
+      "HMU-2611-0001",
+      "HMU-2611-0002",
+    ]);
+    expect(await codes({ productId: ids.squareBox })).toEqual([
+      "HMU-2611-0001",
+    ]);
+    expect(await codes({ categoryId: boxCategory })).toEqual(["HMU-2611-0001"]);
+    expect(await codes({ colourId: red?.id })).toEqual(["HMU-2611-0001"]);
+    expect(
+      await codes({ orderFrom: "2026-11-02", orderTo: "2026-11-10" }),
+    ).toEqual(["HMU-2611-0002"]);
+    expect(
+      await codes({ promisedFrom: "2026-11-01", promisedTo: "2026-11-05" }),
+    ).toEqual(["HMU-2611-0001"]);
+    expect(await codes({ overdue: true })).toEqual(["HMU-2611-0001"]);
+  });
+
+  it("offers filter choices only for what orders use", async () => {
+    await create({ items: [pouchOnly()] });
+    const choices = await getDashboardFilterChoices();
+    expect(choices.customers).toEqual([
+      { id: ids.customer, name: "Ananya Sharma" },
+    ]);
+    expect(choices.products).toEqual([
+      { id: ids.pouch, name: expect.any(String) },
+    ]);
+    expect(choices.categories).toHaveLength(1);
+    expect(choices.colours.map((c) => c.name)).toEqual(["Emerald"]);
+  });
+
+  it("needs a signed-in user", async () => {
+    await signOutTestUser();
+    await expect(dashboard()).rejects.toThrow();
+    await expect(getDashboardFilterChoices()).rejects.toThrow();
   });
 });

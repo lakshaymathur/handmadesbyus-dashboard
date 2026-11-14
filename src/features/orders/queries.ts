@@ -1,7 +1,24 @@
-import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  gte,
+  ilike,
+  inArray,
+  isNotNull,
+  lt,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db/client";
+import { byName } from "@/db/order";
 import {
+  categories,
   customers,
   customisationChoices,
   customisationOptions,
@@ -9,18 +26,34 @@ import {
   orderItems,
   orders,
   productionStages,
+  listItems,
   productPhotos,
   products,
+  shipments,
   statusHistory,
   users,
 } from "@/db/schema";
-import { mobileSearchDigits } from "@/features/customers/schema";
+import {
+  mobileSearchDigits,
+  normalizeInstagramHandle,
+} from "@/features/customers/schema";
 import { requireUser } from "@/lib/auth/session";
 import { likeEscape } from "@/lib/like";
 import { photoUrl } from "@/lib/photo-url";
 import { formatCustomerId } from "@/lib/ids";
 import { customerName } from "@/features/customers/format";
-import { lastStage, type OrderStatus, type Stage } from "./lifecycle";
+import type { DateOnly } from "@/lib/dates";
+import type {
+  DashboardFilters,
+  DashboardItem,
+  DashboardOrder,
+} from "./dashboard";
+import {
+  lastStage,
+  OPEN_STATUSES,
+  type OrderStatus,
+  type Stage,
+} from "./lifecycle";
 import { orderTotals, type Discount, type OrderTotals } from "./pricing";
 import { customerOrderStats, type CustomerOrderStats } from "./stats";
 
@@ -89,6 +122,35 @@ async function totalsFor(
   );
 }
 
+/**
+ * Orders whose code, customer name, mobile or Instagram handle contain `query`
+ * (undefined for an empty query). AWB joins in M6.
+ */
+function searchCondition(query: string): SQL | undefined {
+  const q = query.trim();
+  if (q === "") return undefined;
+  const pattern = `%${likeEscape(q)}%`;
+  const handle =
+    q.startsWith("@") || q.includes("instagram.com")
+      ? normalizeInstagramHandle(q)
+      : q.toLowerCase();
+  return or(
+    ilike(orders.code, pattern),
+    ilike(
+      sql`${customers.firstName} || ' ' || coalesce(${customers.lastName}, '')`,
+      pattern,
+    ),
+    // Only a query that looks like (part of) a phone number searches
+    // mobiles: "0001" means an order code, not every mobile with 0001.
+    /^[\d\s+()]+$/.test(q) && mobileSearchDigits(q).length >= 5
+      ? ilike(customers.mobile, `%${likeEscape(mobileSearchDigits(q))}%`)
+      : undefined,
+    handle
+      ? ilike(customers.instagramHandle, `%${likeEscape(handle)}%`)
+      : undefined,
+  );
+}
+
 export type OrderSummary = {
   id: string;
   code: string;
@@ -113,7 +175,6 @@ export async function getOrders(
 ): Promise<OrderSummary[]> {
   await requireUser();
   const q = query.trim();
-  const pattern = `%${likeEscape(q)}%`;
   const listQuery = db
     .select({
       id: orders.id,
@@ -135,23 +196,7 @@ export async function getOrders(
     .where(
       and(
         customerId ? eq(orders.customerId, customerId) : undefined,
-        q === ""
-          ? undefined
-          : or(
-              ilike(orders.code, pattern),
-              ilike(
-                sql`${customers.firstName} || ' ' || coalesce(${customers.lastName}, '')`,
-                pattern,
-              ),
-              // Only a query that looks like (part of) a phone number searches
-              // mobiles: "0001" means an order code, not every mobile with 0001.
-              /^[\d\s+()]+$/.test(q) && mobileSearchDigits(q).length >= 5
-                ? ilike(
-                    customers.mobile,
-                    `%${likeEscape(mobileSearchDigits(q))}%`,
-                  )
-                : undefined,
-            ),
+        searchCondition(q),
       ),
     )
     .orderBy(desc(orders.orderDate), desc(orders.code))
@@ -431,4 +476,264 @@ export async function getCustomerOrders(
 ): Promise<{ orders: OrderSummary[]; stats: CustomerOrderStats }> {
   const list = await getOrders("", customerId, null);
   return { orders: list, stats: customerOrderStats(list) };
+}
+
+/** How many orders the dashboard shows at once. */
+export const DASHBOARD_LIMIT = 200;
+
+/**
+ * Orders for the dashboard (§3.1) matching `filters`, soonest promised first, at most
+ * DASHBOARD_LIMIT, with what their cards show: items (thumbnail, colour, stage), totals
+ * from the order's own snapshots, and shipment facts for the quick action.
+ */
+export async function getDashboardOrders(
+  filters: DashboardFilters,
+  today: DateOnly,
+): Promise<DashboardOrder[]> {
+  await requireUser();
+  const itemMatches = (condition: SQL) =>
+    exists(
+      db
+        .select({ one: sql`1` })
+        .from(orderItems)
+        .innerJoin(products, eq(products.id, orderItems.productId))
+        .where(and(eq(orderItems.orderId, orders.id), condition)),
+    );
+  const rows = await db
+    .select({
+      id: orders.id,
+      code: orders.code,
+      orderDate: orders.orderDate,
+      promisedDate: orders.promisedDate,
+      status: orders.status,
+      priority: orders.priority,
+      discountType: orders.discountType,
+      discountFlat: orders.discountFlat,
+      discountPercentBp: orders.discountPercentBp,
+      shippingCharged: orders.shippingCharged,
+      customerId: customers.id,
+      firstName: customers.firstName,
+      lastName: customers.lastName,
+      mobile: customers.mobile,
+      instagramHandle: customers.instagramHandle,
+    })
+    .from(orders)
+    .innerJoin(customers, eq(customers.id, orders.customerId))
+    .where(
+      and(
+        inArray(orders.status, filters.statuses),
+        searchCondition(filters.q),
+        filters.customerId
+          ? eq(orders.customerId, filters.customerId)
+          : undefined,
+        filters.productId
+          ? itemMatches(eq(orderItems.productId, filters.productId))
+          : undefined,
+        filters.categoryId
+          ? itemMatches(eq(orderItems.categoryId, filters.categoryId))
+          : undefined,
+        filters.colourId
+          ? itemMatches(eq(products.colourId, filters.colourId))
+          : undefined,
+        filters.orderFrom
+          ? gte(orders.orderDate, filters.orderFrom)
+          : undefined,
+        filters.orderTo ? lte(orders.orderDate, filters.orderTo) : undefined,
+        filters.promisedFrom
+          ? gte(orders.promisedDate, filters.promisedFrom)
+          : undefined,
+        filters.promisedTo
+          ? lte(orders.promisedDate, filters.promisedTo)
+          : undefined,
+        filters.overdue
+          ? and(
+              lt(orders.promisedDate, today),
+              inArray(orders.status, [...OPEN_STATUSES]),
+            )
+          : undefined,
+      ),
+    )
+    .orderBy(asc(orders.promisedDate), asc(orders.code))
+    .limit(DASHBOARD_LIMIT);
+
+  const ids = rows.map((r) => r.id);
+  if (ids.length === 0) return [];
+  const [items, stages, shipping, totals] = await Promise.all([
+    db
+      .select({
+        id: orderItems.id,
+        orderId: orderItems.orderId,
+        productId: orderItems.productId,
+        productName: products.name,
+        colourName: listItems.name,
+        quantity: orderItems.quantity,
+        thumbnailId: productPhotos.id,
+        categoryId: orderItems.categoryId,
+        stageId: orderItems.productionStageId,
+      })
+      .from(orderItems)
+      .innerJoin(products, eq(products.id, orderItems.productId))
+      .leftJoin(listItems, eq(listItems.id, products.colourId))
+      .leftJoin(
+        productPhotos,
+        and(
+          eq(productPhotos.productId, products.id),
+          eq(productPhotos.position, 0),
+        ),
+      )
+      .where(inArray(orderItems.orderId, ids))
+      .orderBy(asc(orderItems.position), asc(orderItems.createdAt)),
+    db
+      .select({
+        id: productionStages.id,
+        name: productionStages.name,
+        position: productionStages.position,
+        categoryId: productionStages.categoryId,
+      })
+      .from(productionStages)
+      .where(
+        inArray(
+          productionStages.categoryId,
+          db
+            .selectDistinct({ id: orderItems.categoryId })
+            .from(orderItems)
+            .where(inArray(orderItems.orderId, ids)),
+        ),
+      )
+      .orderBy(asc(productionStages.position)),
+    db
+      .select({
+        orderId: shipments.orderId,
+        hasAwb: sql<boolean>`bool_or(${isNotNull(shipments.awb)})`,
+      })
+      .from(shipments)
+      .where(inArray(shipments.orderId, ids))
+      .groupBy(shipments.orderId),
+    totalsFor(rows),
+  ]);
+
+  const stagesOf = new Map<string, Stage[]>();
+  for (const { categoryId, ...stage } of stages) {
+    stagesOf.set(categoryId, [...(stagesOf.get(categoryId) ?? []), stage]);
+  }
+  const itemsOf = new Map<string, DashboardItem[]>();
+  for (const item of items) {
+    const own = stagesOf.get(item.categoryId) ?? [];
+    const stage = own.find((s) => s.id === item.stageId) ?? {
+      id: item.stageId,
+      name: "Unknown stage",
+      position: -1,
+    };
+    itemsOf.set(item.orderId, [
+      ...(itemsOf.get(item.orderId) ?? []),
+      {
+        id: item.id,
+        productId: item.productId,
+        productName: item.productName,
+        colourName: item.colourName,
+        quantity: item.quantity,
+        thumbnailUrl: item.thumbnailId ? photoUrl(item.thumbnailId) : null,
+        categoryId: item.categoryId,
+        stage,
+        stages: own,
+        finished: lastStage(own)?.id === stage.id,
+      },
+    ]);
+  }
+  const shippingOf = new Map(shipping.map((s) => [s.orderId, s.hasAwb]));
+
+  return rows.map((row) => ({
+    id: row.id,
+    code: row.code,
+    status: row.status,
+    priority: row.priority,
+    orderDate: row.orderDate,
+    promisedDate: row.promisedDate,
+    total: totals.get(row.id)?.total ?? 0,
+    customer: {
+      id: row.customerId,
+      name: customerName(row),
+      mobile: row.mobile,
+      instagramHandle: row.instagramHandle,
+    },
+    items: itemsOf.get(row.id) ?? [],
+    hasShipment: shippingOf.has(row.id),
+    hasAwb: shippingOf.get(row.id) ?? false,
+  }));
+}
+
+export type DashboardChoice = { id: string; name: string };
+
+export type DashboardFilterChoices = {
+  customers: DashboardChoice[];
+  products: DashboardChoice[];
+  categories: DashboardChoice[];
+  colours: DashboardChoice[];
+};
+
+/** Dropdown choices for the dashboard filters: only what some order uses. */
+export async function getDashboardFilterChoices(): Promise<DashboardFilterChoices> {
+  await requireUser();
+  const [customerRows, productRows, categoryRows, colourRows] =
+    await Promise.all([
+      db
+        .select({
+          id: customers.id,
+          firstName: customers.firstName,
+          lastName: customers.lastName,
+        })
+        .from(customers)
+        .where(
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(orders)
+              .where(eq(orders.customerId, customers.id)),
+          ),
+        )
+        .orderBy(byName(customers.firstName), byName(customers.lastName)),
+      db
+        .select({ id: products.id, name: products.name })
+        .from(products)
+        .where(
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(orderItems)
+              .where(eq(orderItems.productId, products.id)),
+          ),
+        )
+        .orderBy(byName(products.name)),
+      db
+        .select({ id: categories.id, name: categories.name })
+        .from(categories)
+        .where(
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(orderItems)
+              .where(eq(orderItems.categoryId, categories.id)),
+          ),
+        )
+        .orderBy(asc(categories.sortOrder), byName(categories.name)),
+      db
+        .select({ id: listItems.id, name: listItems.name })
+        .from(listItems)
+        .where(
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(orderItems)
+              .innerJoin(products, eq(products.id, orderItems.productId))
+              .where(eq(products.colourId, listItems.id)),
+          ),
+        )
+        .orderBy(asc(listItems.sortOrder), byName(listItems.name)),
+    ]);
+  return {
+    customers: customerRows.map((c) => ({ id: c.id, name: customerName(c) })),
+    products: productRows,
+    categories: categoryRows,
+    colours: colourRows,
+  };
 }
