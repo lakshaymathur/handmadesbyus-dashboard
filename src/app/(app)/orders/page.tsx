@@ -13,6 +13,7 @@ import {
   DEFAULT_FILTERS,
   groupOrders,
   parseDashboardFilters,
+  statusesToShow,
 } from "@/features/orders/dashboard";
 import {
   DASHBOARD_LIMIT,
@@ -99,7 +100,7 @@ async function Dashboard({
       ) : filters.view === "board" ? (
         <KanbanBoard
           orders={orders}
-          statuses={filters.statuses}
+          statuses={statusesToShow(filters)}
           {...cardProps}
         />
       ) : (

@@ -39,7 +39,6 @@ import {
   getDashboardFilterChoices,
   getDashboardOrders,
   getOrder,
-  getOrders,
 } from "./queries";
 import { getOrderCatalogue } from "@/features/products/queries";
 import type { OrderInput, OrderItemInput } from "./schema";
@@ -361,7 +360,7 @@ describe("creating an order", () => {
 });
 
 describe("the orders list", () => {
-  it("finds orders by code, customer name or mobile, newest first, with totals", async () => {
+  it("lists a customer's orders newest first, with totals", async () => {
     await create();
     await create({
       orderDate: "2026-11-20",
@@ -369,22 +368,12 @@ describe("the orders list", () => {
       discountType: "none",
       discountValue: "",
     });
-    const all = await getOrders();
+    const { orders: all } = await getCustomerOrders(ids.customer);
     expect(all.map((o) => o.code)).toEqual(["HMU-2611-0002", "HMU-2611-0001"]);
     expect(all[0]).toMatchObject({
       customerName: "Ananya Sharma",
       total: 291_000 + 8_000,
     });
-    expect((await getOrders("2611-0001")).map((o) => o.code)).toEqual([
-      "HMU-2611-0001",
-    ]);
-    expect(await getOrders("ananya")).toHaveLength(2);
-    expect(await getOrders("98100 00001")).toHaveLength(2);
-    // Part of an order code doesn't match mobiles (9810000001 contains "0001").
-    expect((await getOrders("0001")).map((o) => o.code)).toEqual([
-      "HMU-2611-0001",
-    ]);
-    expect(await getOrders("nobody")).toEqual([]);
   });
 });
 
@@ -711,7 +700,9 @@ describe("duplicating an order", () => {
       createOrder({ ...input, promisedDate: "2026-12-10" }),
     );
     expect(copy).toMatch(/^\/orders\//);
-    expect((await getOrders()).map((o) => o.code)).toContain("HMU-2612-0001");
+    expect(
+      (await getCustomerOrders(ids.customer)).orders.map((o) => o.code),
+    ).toContain("HMU-2612-0001");
   });
 });
 
@@ -815,7 +806,7 @@ describe("the order dashboard", () => {
       await codes({
         statuses: ["in_production", "on_hold", "cancelled", "delivered"],
       }),
-    ).toEqual(["HMU-2611-0003", "HMU-2611-0002", "HMU-2611-0001"]);
+    ).toEqual(["HMU-2611-0002", "HMU-2611-0001", "HMU-2611-0003"]);
     expect(await codes({ statuses: ["on_hold"] })).toEqual(["HMU-2611-0001"]);
   });
 
@@ -867,6 +858,52 @@ describe("the order dashboard", () => {
       ["HMU-2611-0001"],
     );
     expect(await codes({ q: "nobody" })).toEqual([]);
+    // Part of an order code doesn't match mobiles (9810000001 contains "0001").
+    expect(await codes({ q: "0001" })).toEqual(["HMU-2611-0001"]);
+  });
+
+  it("searches every status unless the status chips were changed", async () => {
+    const cancelled = await create();
+    await changeStatus({
+      orderId: cancelled,
+      to: "cancelled",
+      note: "",
+      deliveredDate: "",
+      cancelReason: "Changed their mind",
+      refundOwed: false,
+    });
+    expect(await codes()).toEqual([]);
+    expect(await codes({ q: "2611-0001" })).toEqual(["HMU-2611-0001"]);
+    expect(
+      await codes({ q: "2611-0001", statuses: ["in_production"] }),
+    ).toEqual([]);
+  });
+
+  it("puts open orders before closed ones, closed most recent first", async () => {
+    const old = await create({
+      orderDate: "2026-11-01",
+      promisedDate: "2026-11-02",
+    }); // 0001
+    const recent = await create({
+      orderDate: "2026-11-01",
+      promisedDate: "2026-11-09",
+    }); // 0002
+    await create({ orderDate: "2026-11-01", promisedDate: "2026-11-30" }); // 0003, open
+    for (const orderId of [old, recent]) {
+      await changeStatus({
+        orderId,
+        to: "cancelled",
+        note: "",
+        deliveredDate: "",
+        cancelReason: "Test",
+        refundOwed: false,
+      });
+    }
+    expect(await codes({ statuses: ["in_production", "cancelled"] })).toEqual([
+      "HMU-2611-0003",
+      "HMU-2611-0002",
+      "HMU-2611-0001",
+    ]);
   });
 
   it("filters by customer, product, category, colour and dates", async () => {

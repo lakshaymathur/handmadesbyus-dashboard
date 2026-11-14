@@ -22,9 +22,7 @@ export const navItems: NavItem[] = [
 ];
 
 function matches(pathname: string, href: string): boolean {
-  return href === "/"
-    ? pathname === "/"
-    : pathname === href || pathname.startsWith(`${href}/`);
+  return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 export function isActive(pathname: string, item: NavItem): boolean {

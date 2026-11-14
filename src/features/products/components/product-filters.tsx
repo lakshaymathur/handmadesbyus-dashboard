@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useTransition } from "react";
 import { selectClass } from "@/components/form-fields";
+import { isPlainClick } from "@/lib/is-plain-click";
 import { cn } from "@/lib/utils";
 import type { Choice } from "../queries";
 import {
@@ -11,11 +12,6 @@ import {
   type ProductFilters,
   type ProductStatus,
 } from "../schema";
-
-/** A left click without modifiers (others open new tabs/windows: leave those alone). */
-function isPlainClick(e: React.MouseEvent): boolean {
-  return e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
-}
 
 const STATUS_LABELS: Record<ProductStatus, string> = {
   active: "Active",

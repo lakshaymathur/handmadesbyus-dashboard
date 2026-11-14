@@ -84,6 +84,14 @@ export function isDateOnly(value: string): value is DateOnly {
   return !!m && isRealDate(Number(m[1]), Number(m[2]), Number(m[3]));
 }
 
+/** Whole days from `from` to `to`; negative when `to` is earlier. */
+export function daysBetween(from: DateOnly, to: DateOnly): number {
+  return Math.round(
+    (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) /
+      86_400_000,
+  );
+}
+
 /** "2026-11-13" → "13/11/2026". */
 export function formatDateOnly(date: DateOnly): string {
   if (!isDateOnly(date)) throw new RangeError(`Not a YYYY-MM-DD date: ${date}`);

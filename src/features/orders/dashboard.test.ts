@@ -9,6 +9,7 @@ import {
   productionSummary,
   quickAction,
   relativeDue,
+  statusesToShow,
   type DashboardItem,
   type DashboardOrder,
 } from "./dashboard";
@@ -128,6 +129,18 @@ describe("parseDashboardFilters / dashboardUrl", () => {
 
   it("DEFAULT_STATUSES is everything but delivered and cancelled", () => {
     expect(DEFAULT_STATUSES).toHaveLength(ORDER_STATUSES.length - 2);
+  });
+});
+
+describe("statusesToShow", () => {
+  it("searches every status while the chips are at their default", () => {
+    expect(statusesToShow(DEFAULT_FILTERS)).toEqual(DEFAULT_FILTERS.statuses);
+    expect(statusesToShow({ ...DEFAULT_FILTERS, q: "0042" })).toEqual([
+      ...ORDER_STATUSES,
+    ]);
+    expect(
+      statusesToShow({ ...DEFAULT_FILTERS, q: "0042", statuses: ["on_hold"] }),
+    ).toEqual(["on_hold"]);
   });
 });
 

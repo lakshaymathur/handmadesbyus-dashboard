@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { moneyField } from "@/lib/money";
+import { idParam, oneParam } from "@/lib/url-params";
 import { optionalCmField, optionalGramsField } from "@/lib/units";
 
 // Zod schemas for the product forms (§2.2), shared by the client form and the actions.
@@ -111,13 +112,6 @@ export type ProductFilters = {
   typeId?: string;
   colourId?: string;
   status: ProductStatus;
-};
-
-const oneParam = (value: unknown) =>
-  typeof value === "string" ? value : undefined;
-const idParam = (value: unknown) => {
-  const v = oneParam(value);
-  return v && z.uuid().safeParse(v).success ? v : undefined;
 };
 
 /**

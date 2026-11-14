@@ -62,6 +62,13 @@ export function KanbanBoard({
     list.map((o) => (o.id === move.orderId ? { ...o, status: move.to } : o)),
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // A refusal changes nothing on the server, so the orders stay the same object. New
+  // orders mean something moved: the old refusals no longer apply.
+  const [errorsFor, setErrorsFor] = useState(orders);
+  if (errorsFor !== orders) {
+    setErrorsFor(orders);
+    setErrors({});
+  }
   const [dragging, setDragging] = useState<DashboardOrder | null>(null);
   const [asking, setAsking] = useState<{
     order: DashboardOrder;

@@ -1,5 +1,5 @@
-import { z } from "zod";
-import { isDateOnly, type DateOnly } from "@/lib/dates";
+import { daysBetween, type DateOnly } from "@/lib/dates";
+import { dateParam, idParam, oneParam } from "@/lib/url-params";
 import {
   OPEN_STATUSES,
   ORDER_STATUSES,
@@ -68,17 +68,6 @@ export const MAX_QUERY_LENGTH = 100;
 
 type Params = Record<string, string | string[] | undefined>;
 
-const oneParam = (value: unknown) =>
-  typeof value === "string" ? value : undefined;
-const idParam = (value: unknown) => {
-  const v = oneParam(value);
-  return v && z.uuid().safeParse(v).success ? v : undefined;
-};
-const dateParam = (value: unknown) => {
-  const v = oneParam(value);
-  return v && isDateOnly(v) ? v : undefined;
-};
-
 function sameStatuses(a: readonly OrderStatus[], b: readonly OrderStatus[]) {
   return a.length === b.length && a.every((s) => b.includes(s));
 }
@@ -146,6 +135,16 @@ export function dashboardUrl(filters: DashboardFilters): string {
   return query ? `/orders?${query}` : "/orders";
 }
 
+/**
+ * The statuses to load. A search with the status chips untouched looks at every order
+ * (§3.1: one box finds any order), delivered and cancelled included.
+ */
+export function statusesToShow(filters: DashboardFilters): OrderStatus[] {
+  return filters.q && sameStatuses(filters.statuses, DEFAULT_STATUSES)
+    ? [...ORDER_STATUSES]
+    : filters.statuses;
+}
+
 /** How many filters differ from the defaults, beyond search, statuses and view. */
 export function extraFilterCount(filters: DashboardFilters): number {
   return [
@@ -192,14 +191,6 @@ export type DashboardOrder = {
   hasShipment: boolean;
   hasAwb: boolean;
 };
-
-/** Whole days from `from` to `to` (both YYYY-MM-DD); negative when `to` is earlier. */
-export function daysBetween(from: DateOnly, to: DateOnly): number {
-  return Math.round(
-    (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) /
-      86_400_000,
-  );
-}
 
 /** The promised date relative to today: "today", "tomorrow", "in 3 days", "2 days late". */
 export function relativeDue(promised: DateOnly, today: DateOnly): string {

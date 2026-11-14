@@ -1,4 +1,5 @@
 import type { orderStatus } from "@/db/schema";
+import { daysBetween } from "@/lib/dates";
 import type { Same } from "@/lib/types";
 
 // Order lifecycle rules (§2.6), with no database access: src/db/order-status.ts loads
@@ -131,11 +132,7 @@ export function deadlineFlag(
 ): "overdue" | "due_soon" | null {
   if (!OPEN_STATUSES.includes(status)) return null;
   if (today > promisedDate) return "overdue";
-  const days =
-    (Date.parse(`${promisedDate}T00:00:00Z`) -
-      Date.parse(`${today}T00:00:00Z`)) /
-    86_400_000;
-  return days <= dueSoonDays ? "due_soon" : null;
+  return daysBetween(today, promisedDate) <= dueSoonDays ? "due_soon" : null;
 }
 
 /** What production-stage tracking needs about each item. */

@@ -43,10 +43,11 @@ import { photoUrl } from "@/lib/photo-url";
 import { formatCustomerId } from "@/lib/ids";
 import { customerName } from "@/features/customers/format";
 import type { DateOnly } from "@/lib/dates";
-import type {
-  DashboardFilters,
-  DashboardItem,
-  DashboardOrder,
+import {
+  statusesToShow,
+  type DashboardFilters,
+  type DashboardItem,
+  type DashboardOrder,
 } from "./dashboard";
 import {
   lastStage,
@@ -56,9 +57,6 @@ import {
 } from "./lifecycle";
 import { orderTotals, type Discount, type OrderTotals } from "./pricing";
 import { customerOrderStats, type CustomerOrderStats } from "./stats";
-
-/** How many orders the list shows at once. */
-export const ORDER_LIST_LIMIT = 100;
 
 type DiscountColumns = {
   discountType: "flat" | "percent" | null;
@@ -163,18 +161,11 @@ export type OrderSummary = {
   total: number;
 };
 
-/**
- * Orders matching `query` (order code, or the customer's name or mobile), newest first,
- * at most ORDER_LIST_LIMIT. M5's dashboard replaces this list.
- */
-export async function getOrders(
-  query = "",
-  customerId?: string,
-  /** At most this many; null for all (a customer's own orders, for their totals). */
-  limit: number | null = ORDER_LIST_LIMIT,
+/** A customer's orders, newest first (for their page and totals). */
+async function getCustomerOrderList(
+  customerId: string,
 ): Promise<OrderSummary[]> {
   await requireUser();
-  const q = query.trim();
   const listQuery = db
     .select({
       id: orders.id,
@@ -193,15 +184,9 @@ export async function getOrders(
     })
     .from(orders)
     .innerJoin(customers, eq(customers.id, orders.customerId))
-    .where(
-      and(
-        customerId ? eq(orders.customerId, customerId) : undefined,
-        searchCondition(q),
-      ),
-    )
-    .orderBy(desc(orders.orderDate), desc(orders.code))
-    .$dynamic();
-  const rows = await (limit === null ? listQuery : listQuery.limit(limit));
+    .where(eq(orders.customerId, customerId))
+    .orderBy(desc(orders.orderDate), desc(orders.code));
+  const rows = await listQuery;
   const totals = await totalsFor(rows);
   return rows.map((row) => ({
     id: row.id,
@@ -474,7 +459,7 @@ export async function getOrder(id: string): Promise<OrderDetail | null> {
 export async function getCustomerOrders(
   customerId: string,
 ): Promise<{ orders: OrderSummary[]; stats: CustomerOrderStats }> {
-  const list = await getOrders("", customerId, null);
+  const list = await getCustomerOrderList(customerId);
   return { orders: list, stats: customerOrderStats(list) };
 }
 
@@ -521,7 +506,7 @@ export async function getDashboardOrders(
     .innerJoin(customers, eq(customers.id, orders.customerId))
     .where(
       and(
-        inArray(orders.status, filters.statuses),
+        inArray(orders.status, statusesToShow(filters)),
         searchCondition(filters.q),
         filters.customerId
           ? eq(orders.customerId, filters.customerId)
@@ -553,7 +538,14 @@ export async function getDashboardOrders(
           : undefined,
       ),
     )
-    .orderBy(asc(orders.promisedDate), asc(orders.code))
+    // Open orders first, soonest promised first; then closed ones, most recent first,
+    // so years of delivered orders can't push today's work past the limit.
+    .orderBy(
+      sql`${orders.status} IN ${OPEN_STATUSES} DESC`,
+      sql`CASE WHEN ${orders.status} IN ${OPEN_STATUSES} THEN ${orders.promisedDate} END ASC`,
+      desc(orders.promisedDate),
+      asc(orders.code),
+    )
     .limit(DASHBOARD_LIMIT);
 
   const ids = rows.map((r) => r.id);
