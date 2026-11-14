@@ -3,14 +3,14 @@
 _Last updated: 2026-11-15 · Keep this file under ~80 lines. Finished detail lives in git history._
 
 ## Current focus
-**M6: Shipments + Payments** (§2.7, §2.8, §3.5). M5 is done: the order dashboard at `/orders` (cards, URL filters, group-by, search, quick actions, Kanban), `/code-review` findings fixed.
+**M7: Expenses + Financials** (§2.9, §3.6). **Plan mode first** (CLAUDE.md). M6 is done: shipments on the order page and `/shipments` (§3.5), payments/refunds with balance and refund due, dashboard payment/AWB/partner additions, `/code-review` findings fixed.
 
 ## Next steps
-1. Read §2.7, §2.8, §3.5. The `shipments` and `payments` tables already exist in `src/db/schema.ts` (check constraints for AWB, aggregator, refunds).
-2. **Shipments** on the order page (`src/app/(app)/orders/[id]/page.tsx`): add/edit shipment (partner, aggregator, AWB, cost, weight/size, dispatch date). This unlocks Docket raised / In transit / Returned (`statusFacts` in `src/db/order-status.ts` already reads shipments).
-3. **Payments**: record payments/refunds on the order page; paid / balance due on the order and customer pages (pure money logic + unit tests).
-4. **Dashboard additions** (`features/orders/dashboard.ts`, `queries.ts`): "₹1,200 · ₹500 due" and AWB/partner on cards, AWB in `searchCondition`, filter and group by payment status and delivery partner, "Record payment" quick action.
-5. §3.5 shipping screen as needed; integration tests for the new actions.
+1. **Plan M7 in plan mode.** Read §2.9 and §3.6; the `expenses` table exists in `src/db/schema.ts`.
+2. **Step 1 (agreed): order totals in SQL**, matching `features/orders/pricing.ts` (incl. percent-discount rounding; tests comparing the two on many cases). Use it to filter the dashboard by payment in the query (remove `PAYMENT_FILTER_SCAN_LIMIT` in `features/orders/queries.ts`) and for §3.6 sums. Must land before M8.
+3. **Expenses** (`features/expenses/`): add/edit/delete, list by month and category; money via `moneyField`.
+4. **Financials page** for a period (this month, last month, custom): revenue on delivered date at order total, COGS, courier cost (RTO courier cost still an expense), discounts, shipping charged vs paid, pipeline, expenses by category, net profit, cash received vs outstanding receivables (`features/payments/balance.ts`). Pure calculations unit-tested.
+5. Charts (Recharts): monthly revenue/profit trend, top products by quantity and profit. Link from More.
 
 ## Milestones (MVP)
 - [x] **M0** Project setup: scaffold, Docker, DB, auth, layout, lib helpers
@@ -19,7 +19,7 @@ _Last updated: 2026-11-15 · Keep this file under ~80 lines. Finished detail liv
 - [x] **M3** Products: grid, CRUD, photos, archive, duplicate (§2.2, §3.4)
 - [x] **M4** Orders: create/detail, items, customisations, pricing, per-item stages, status history (§2.4–2.6, §3.2)
 - [x] **M5** Order dashboard: cards, filters, group-by, search, Kanban, quick actions (§3.1)
-- [ ] **M6** Shipments + Payments (§2.7, §2.8, §3.5)
+- [x] **M6** Shipments + Payments (§2.7, §2.8, §3.5)
 - [ ] **M7** Expenses + Financials (§2.9, §3.6)
 - [ ] **M8** Spreadsheet import (§3.8)
 - [ ] **M9** Polish: mobile pass, validation, audit fields, production Dockerfile, backup script
@@ -45,10 +45,14 @@ _Last updated: 2026-11-15 · Keep this file under ~80 lines. Finished detail liv
 - **Order edits** keep existing items' unit cost, category, stage and unchanged customisation snapshots (even if Settings retired the option); new items/customisations take today's prices; items can be added only In production / On hold. Duplicate uses today's prices. Order code never changes.
 - **Customer totals**: order count excludes cancelled; lifetime spend = delivered orders' totals (§3.6 revenue).
 - **Dashboard**: lives at `/orders`; `/` redirects there and there's no Home tab. Card "Advance" moves one-category orders to the next stage, then Ready for pickup, then the next fulfilment status only when its rule is met; mixed-category orders advance on the order page. Search with untouched status chips looks at every status. Open orders sort first (promised soonest), then closed ones most recent first; limit 200. Kanban drops on Delivered/Cancelled open the status form; refusals show on the card. Filter dropdowns list only values some order uses.
+- **Shipments**: an order's latest shipment is its current one; it follows the order's shipping statuses (delivered date on delivery; no AWB → stays Docket raised); moving the order back to a non-shipping status returns it to Docket raised. In transit needs the latest shipment's AWB. AWBs stored without spaces in capitals. Only dockets that never went out, and that the order's status doesn't depend on, can be deleted. Inactive partners/aggregators stay on shipments already using them.
+- **Payments**: typed positive, refunds stored negative; net paid can never go below 0. A cancelled order owes nothing (money kept = refund due); overpaid = refund due. "Refund owed" on a cancelled order clears when refunds bring net paid to 0. Payment dates can't be in the future.
+- **Errors**: `UserFacingError` (`lib/errors`) messages are shown by `authedAction`; `ActionError` and `OrderRuleError` extend it.
 - Phone testing on the LAN: add the dev server's Network URL to `TRUSTED_ORIGINS` in `.env`.
 - GitHub: private repo `lakshaymathur/handmadesbyus-dashboard`. A repo-local git credential helper pushes as `lakshaymathur` whichever `gh` account is active.
 
 ## Known issues / TODO
+- Dashboard payment filter scans at most 1,000 orders (`PAYMENT_FILTER_SCAN_LIMIT`) until M7 step 1 moves totals into SQL.
 - M8 import must advance `id_counters` past imported customer numbers and order codes.
 - Dashboard filter choices (customers, products, categories, colours) are queried on every dashboard render; revisit if customer count gets large after M8 import.
 - Consider a lint rule that every exported function in `features/*/queries.ts` calls `requireUser()`.
