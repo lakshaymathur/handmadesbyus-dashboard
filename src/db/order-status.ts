@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import {
   stageChangeProblem,
   statusChangeProblem,
@@ -29,7 +29,7 @@ export class OrderRuleError extends Error {
 const GONE = "That order no longer exists. Reload the page.";
 
 /** Locks the order row for the rest of the transaction; returns its status and date. */
-async function lockOrder(
+export async function lockOrder(
   tx: Executor,
   orderId: string,
 ): Promise<{ status: OrderStatus; orderDate: string }> {
@@ -58,19 +58,79 @@ async function statusFacts(tx: Executor, orderId: string) {
       eq(productionStages.id, orderItems.productionStageId),
     )
     .where(eq(orderItems.orderId, orderId));
-  const [shipping] = await tx
-    .select({
-      hasShipment: sql<boolean>`count(*) > 0`,
-      hasAwb: sql<boolean>`count(*) FILTER (WHERE ${isNotNull(shipments.awb)}) > 0`,
-    })
-    .from(shipments)
-    .where(eq(shipments.orderId, orderId));
+  const latest = await latestShipment(tx, orderId);
   return {
     itemCount: items?.itemCount ?? 0,
     finishedItems: items?.finishedItems ?? 0,
-    hasShipment: shipping?.hasShipment ?? false,
-    hasAwb: shipping?.hasAwb ?? false,
+    hasShipment: latest !== null,
+    // The shipment that moves with the order is the latest one (re-shipping after an
+    // RTO adds a new one), so it's the one that needs the AWB.
+    hasAwb: latest?.awb != null,
   };
+}
+
+/**
+ * The order's current shipment: the most recently added. An order can have several
+ * (split parcels, re-shipping after an RTO); the order's shipping status moves this one.
+ */
+async function latestShipment(
+  tx: Executor,
+  orderId: string,
+): Promise<{ id: string; awb: string | null } | null> {
+  const [row] = await tx
+    .select({ id: shipments.id, awb: shipments.awb })
+    .from(shipments)
+    .where(eq(shipments.orderId, orderId))
+    .orderBy(desc(shipments.createdAt), desc(shipments.id))
+    .limit(1);
+  return row ?? null;
+}
+
+const SHIPPING_STATUSES = [
+  "docket_raised",
+  "in_transit",
+  "delivered",
+  "returned",
+] as const satisfies readonly OrderStatus[];
+type ShippingStatus = (typeof SHIPPING_STATUSES)[number];
+
+function isShippingStatus(status: OrderStatus): status is ShippingStatus {
+  return (SHIPPING_STATUSES as readonly OrderStatus[]).includes(status);
+}
+
+/**
+ * Keeps shipments in step with the order (§2.7). Entering a shipping status moves the
+ * latest shipment there, with the delivered date on delivery. A shipment without an AWB
+ * stays at Docket raised (a hand-over can deliver an order whose docket never got one).
+ * Leaving Delivered for a non-shipping status (a correction) puts delivered shipments
+ * back In transit, so no shipment claims a delivery the order no longer has.
+ */
+async function syncShipments(
+  tx: Executor,
+  orderId: string,
+  to: OrderStatus,
+  deliveredDate: DateOnly | null,
+  userId: string,
+): Promise<void> {
+  if (!isShippingStatus(to)) {
+    await tx
+      .update(shipments)
+      .set({ status: "in_transit", deliveredDate: null, updatedBy: userId })
+      .where(
+        and(eq(shipments.orderId, orderId), eq(shipments.status, "delivered")),
+      );
+    return;
+  }
+  const latest = await latestShipment(tx, orderId);
+  if (!latest || (latest.awb === null && to !== "docket_raised")) return;
+  await tx
+    .update(shipments)
+    .set({
+      status: to,
+      deliveredDate: to === "delivered" ? deliveredDate : null,
+      updatedBy: userId,
+    })
+    .where(eq(shipments.id, latest.id));
 }
 
 /** Records a new order's first status (call right after inserting it). */
@@ -99,7 +159,7 @@ export type StatusChangeInput = {
 };
 
 /**
- * Moves an order to another status (§2.6) and records it. Delivered sets the delivered
+ * Moves an order to another status (§2.6), keeps its shipment in step, and records it. Delivered sets the delivered
  * date and leaving Delivered clears it (orders_delivered_date CHECK); Cancelled stores the
  * reason and whether a refund is owed. Throws OrderRuleError when a rule says no.
  */
@@ -136,6 +196,13 @@ export async function changeOrderStatus(
       updatedBy: input.userId,
     })
     .where(eq(orders.id, input.orderId));
+  await syncShipments(
+    tx,
+    input.orderId,
+    input.to,
+    input.to === "delivered" ? deliveredDate : null,
+    input.userId,
+  );
   await tx.insert(statusHistory).values({
     orderId: input.orderId,
     fromStatus: from,

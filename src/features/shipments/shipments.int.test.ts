@@ -1,0 +1,289 @@
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock(
+  "next/headers",
+  async () => (await import("@/db/test/session")).nextHeadersMock,
+);
+vi.mock("next/cache", () => ({ refresh: vi.fn() }));
+
+import { db } from "@/db/client";
+import { seedSampleData } from "@/db/sample-data";
+import { deliveryPartners, listItems, shipments } from "@/db/schema";
+import { createTestOrder, finishAllItems } from "@/db/test/orders";
+import { signInTestUser, signOutTestUser } from "@/db/test/session";
+import { changeStatus } from "@/features/orders/actions";
+import type { OrderStatus } from "@/features/orders/lifecycle";
+import { addShipment, deleteShipment, updateShipment } from "./actions";
+import { getOrderShipments, getShipmentChoices } from "./queries";
+import type { ShipmentFormInput } from "./schema";
+
+let ids: { delhivery: string; dtdc: string; shiprocket: string };
+
+beforeEach(async () => {
+  const { userId } = await signInTestUser();
+  await seedSampleData(db, userId);
+  const partner = async (name: string) =>
+    (
+      await db
+        .select({ id: deliveryPartners.id })
+        .from(deliveryPartners)
+        .where(eq(deliveryPartners.name, name))
+    )[0]?.id ?? "";
+  const [shiprocket] = await db
+    .select({ id: listItems.id })
+    .from(listItems)
+    .where(eq(listItems.name, "Shiprocket"));
+  ids = {
+    delhivery: await partner("Delhivery"),
+    dtdc: await partner("DTDC"),
+    shiprocket: shiprocket?.id ?? "",
+  };
+});
+
+const form = (
+  orderId: string,
+  overrides: Partial<ShipmentFormInput> = {},
+): ShipmentFormInput => ({
+  orderId,
+  bookedVia: "aggregator",
+  aggregatorId: ids.shiprocket,
+  deliveryPartnerId: ids.delhivery,
+  awb: "",
+  shippingCost: "95",
+  weight: "450",
+  length: "20",
+  width: "20",
+  height: "10",
+  dispatchDate: "",
+  ...overrides,
+});
+
+const status = (orderId: string, to: OrderStatus, deliveredDate = "") =>
+  changeStatus({
+    orderId,
+    to,
+    note: "",
+    deliveredDate,
+    cancelReason: to === "cancelled" ? "Test" : "",
+    refundOwed: false,
+  });
+
+const edit = (
+  shipmentId: string,
+  orderId: string,
+  overrides: Partial<ShipmentFormInput> = {},
+) => {
+  const { orderId: _order, ...rest } = form(orderId, overrides);
+  return updateShipment({ id: shipmentId, ...rest });
+};
+
+describe("shipments", () => {
+  it("adds a docket that unlocks Docket raised, and builds the tracking link", async () => {
+    const orderId = await createTestOrder();
+    expect(await status(orderId, "docket_raised")).toMatchObject({
+      ok: false,
+      error: "Add a shipment with its delivery partner first.",
+    });
+    expect(await addShipment(form(orderId))).toEqual({
+      ok: true,
+      data: undefined,
+    });
+    expect(await status(orderId, "docket_raised")).toMatchObject({ ok: true });
+    const [shipment] = await getOrderShipments(orderId);
+    expect(shipment).toMatchObject({
+      bookedVia: "aggregator",
+      aggregatorName: "Shiprocket",
+      partnerName: "Delhivery",
+      awb: null,
+      trackingUrl: null,
+      shippingCost: 9_500,
+      weightG: 450,
+      lengthMm: 200,
+      heightMm: 100,
+      status: "docket_raised",
+    });
+
+    await edit(shipment?.id ?? "", orderId, { awb: " 1234 5678 9 " });
+    expect((await getOrderShipments(orderId))[0]).toMatchObject({
+      awb: "123456789",
+      trackingUrl: "https://www.delhivery.com/track/package/123456789",
+    });
+  });
+
+  it("needs an aggregator only when booked through one", async () => {
+    const orderId = await createTestOrder();
+    expect(
+      await addShipment(form(orderId, { aggregatorId: "" })),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: { aggregatorId: ["Choose the aggregator"] },
+    });
+    await addShipment(form(orderId, { bookedVia: "direct" }));
+    expect((await getOrderShipments(orderId))[0]).toMatchObject({
+      bookedVia: "direct",
+      aggregatorId: null,
+    });
+  });
+
+  it("keeps AWBs unique per partner", async () => {
+    const a = await createTestOrder();
+    const b = await createTestOrder();
+    await addShipment(form(a, { awb: "AWB1" }));
+    expect(await addShipment(form(b, { awb: "awb1" }))).toEqual({
+      ok: false,
+      error: "That AWB is already on another shipment.",
+      fieldErrors: { awb: ["Another shipment with this partner has this AWB"] },
+    });
+    expect(
+      await addShipment(form(b, { awb: "AWB1", deliveryPartnerId: ids.dtdc })),
+    ).toMatchObject({ ok: true });
+  });
+
+  it("follows the order through transit, delivery and corrections", async () => {
+    const orderId = await createTestOrder();
+    await finishAllItems(orderId);
+    await addShipment(form(orderId));
+    await status(orderId, "docket_raised");
+    expect(await status(orderId, "in_transit")).toMatchObject({
+      ok: false,
+      error: "Add the shipment's AWB number first.",
+    });
+    const [docket] = await getOrderShipments(orderId);
+    await edit(docket?.id ?? "", orderId, { awb: "D1" });
+    expect(await status(orderId, "in_transit")).toMatchObject({ ok: true });
+    expect((await getOrderShipments(orderId))[0]).toMatchObject({
+      status: "in_transit",
+      deliveredDate: null,
+    });
+
+    // Gone out: the AWB stays.
+    expect(await edit(docket?.id ?? "", orderId, { awb: "" })).toMatchObject({
+      ok: false,
+      fieldErrors: { awb: ["Needed once the parcel is in transit"] },
+    });
+
+    await status(orderId, "delivered", "2026-11-12");
+    expect((await getOrderShipments(orderId))[0]).toMatchObject({
+      status: "delivered",
+      deliveredDate: "2026-11-12",
+    });
+
+    // A correction back to production un-delivers the shipment.
+    await status(orderId, "in_production");
+    expect((await getOrderShipments(orderId))[0]).toMatchObject({
+      status: "in_transit",
+      deliveredDate: null,
+    });
+  });
+
+  it("moves only the latest shipment after an RTO re-ship", async () => {
+    const orderId = await createTestOrder();
+    await finishAllItems(orderId);
+    await addShipment(form(orderId, { awb: "FIRST" }));
+    await status(orderId, "docket_raised");
+    await status(orderId, "in_transit");
+    await status(orderId, "returned");
+    await addShipment(form(orderId, { awb: "" }));
+    await status(orderId, "docket_raised");
+    // The new docket has no AWB yet, so In transit waits for it.
+    expect(await status(orderId, "in_transit")).toMatchObject({ ok: false });
+    const [first, second] = await getOrderShipments(orderId);
+    expect(first).toMatchObject({ awb: "FIRST", status: "returned" });
+    expect(second).toMatchObject({ awb: null, status: "docket_raised" });
+  });
+
+  it("delivers a hand-over without touching a docket that has no AWB", async () => {
+    const orderId = await createTestOrder();
+    await finishAllItems(orderId);
+    await addShipment(form(orderId));
+    expect(await status(orderId, "delivered", "2026-11-12")).toMatchObject({
+      ok: true,
+    });
+    expect((await getOrderShipments(orderId))[0]).toMatchObject({
+      status: "docket_raised",
+      deliveredDate: null,
+    });
+  });
+
+  it("deletes only dockets the order doesn't depend on", async () => {
+    const orderId = await createTestOrder();
+    await finishAllItems(orderId);
+    await addShipment(form(orderId, { awb: "X1" }));
+    const [shipment] = await getOrderShipments(orderId);
+    await status(orderId, "docket_raised");
+    expect(await deleteShipment({ id: shipment?.id ?? "" })).toMatchObject({
+      ok: false,
+      error:
+        "The order's status depends on this shipment. Move the order back to Ready for pickup first.",
+    });
+    await status(orderId, "in_transit");
+    await status(orderId, "ready_for_pickup");
+    expect(await deleteShipment({ id: shipment?.id ?? "" })).toMatchObject({
+      ok: false,
+      error: "This shipment has gone out, so it stays on record.",
+    });
+
+    const other = await createTestOrder();
+    await addShipment(form(other));
+    const [mistake] = await getOrderShipments(other);
+    expect(await deleteShipment({ id: mistake?.id ?? "" })).toEqual({
+      ok: true,
+      data: undefined,
+    });
+    expect(await getOrderShipments(other)).toEqual([]);
+  });
+
+  it("refuses cancelled orders and partners Settings stopped offering", async () => {
+    const orderId = await createTestOrder();
+    await status(orderId, "cancelled");
+    expect(await addShipment(form(orderId))).toMatchObject({
+      ok: false,
+      error: "This order is cancelled. Move it back before shipping it.",
+    });
+    await status(orderId, "in_production");
+    await db
+      .update(deliveryPartners)
+      .set({ active: false })
+      .where(eq(deliveryPartners.id, ids.dtdc));
+    expect(
+      await addShipment(form(orderId, { deliveryPartnerId: ids.dtdc })),
+    ).toMatchObject({
+      ok: false,
+      fieldErrors: {
+        deliveryPartnerId: ["Not offered any more: choose another"],
+      },
+    });
+    expect((await getShipmentChoices()).partners).toContainEqual({
+      id: ids.dtdc,
+      name: "DTDC",
+      active: false,
+    });
+  });
+
+  it("keeps an inactive partner an existing shipment already uses", async () => {
+    const orderId = await createTestOrder();
+    await addShipment(form(orderId, { deliveryPartnerId: ids.dtdc }));
+    await db
+      .update(deliveryPartners)
+      .set({ active: false })
+      .where(eq(deliveryPartners.id, ids.dtdc));
+    const [shipment] = await getOrderShipments(orderId);
+    expect(
+      await edit(shipment?.id ?? "", orderId, {
+        deliveryPartnerId: ids.dtdc,
+        awb: "K1",
+      }),
+    ).toMatchObject({ ok: true });
+    expect((await db.select().from(shipments)).map((s) => s.awb)).toEqual([
+      "K1",
+    ]);
+  });
+
+  it("needs a signed-in user", async () => {
+    const orderId = await createTestOrder();
+    await signOutTestUser();
+    await expect(getOrderShipments(orderId)).rejects.toThrow();
+    await expect(addShipment(form(orderId))).rejects.toThrow();
+  });
+});
