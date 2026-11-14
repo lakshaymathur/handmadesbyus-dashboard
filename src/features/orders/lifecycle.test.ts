@@ -3,6 +3,7 @@ import {
   deadlineFlag,
   lastStage,
   nextStage,
+  orderStageAdvance,
   ORDER_STATUSES,
   stageChangeProblem,
   statusChangeProblem,
@@ -156,5 +157,44 @@ describe("deadlineFlag", () => {
     for (const status of ["delivered", "cancelled", "returned"] as const) {
       expect(deadlineFlag(status, "2026-01-01", today, 3)).toBeNull();
     }
+  });
+});
+
+describe("orderStageAdvance", () => {
+  const stages = [
+    { id: "a", name: "Start", position: 0 },
+    { id: "b", name: "Middle", position: 1 },
+    { id: "c", name: "Done", position: 2 },
+  ];
+  const item = (id: string, stage: number, categoryId = "box") => ({
+    id,
+    categoryId,
+    stage: stages[stage]!,
+    stages,
+  });
+
+  it("moves every item at the same stage to the next one", () => {
+    expect(orderStageAdvance([item("1", 0), item("2", 0)])).toEqual({
+      target: stages[1],
+      moves: [
+        { itemId: "1", stageId: "b" },
+        { itemId: "2", stageId: "b" },
+      ],
+      sameStage: true,
+    });
+  });
+
+  it("moves only the items behind the target", () => {
+    expect(orderStageAdvance([item("1", 0), item("2", 2)])).toEqual({
+      target: stages[1],
+      moves: [{ itemId: "1", stageId: "b" }],
+      sameStage: false,
+    });
+  });
+
+  it("returns null for mixed categories, empty orders and finished orders", () => {
+    expect(orderStageAdvance([item("1", 0), item("2", 0, "tray")])).toBeNull();
+    expect(orderStageAdvance([])).toBeNull();
+    expect(orderStageAdvance([item("1", 2)])).toBeNull();
   });
 });

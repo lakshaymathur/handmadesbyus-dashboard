@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useActionButton } from "@/lib/use-action-button";
 import { cn } from "@/lib/utils";
 import { changeItemStages } from "../actions";
-import { nextStage, type Stage } from "../lifecycle";
+import { orderStageAdvance, type Stage } from "../lifecycle";
 import { stageChangeSchema } from "../schema";
 
 type Item = {
@@ -36,13 +36,7 @@ export function StageControls({
   const finished = items.filter((i) => i.finished).length;
   const oneCategory = new Set(items.map((i) => i.categoryId)).size === 1;
   const first = items[0];
-
-  // One category: the stage after the furthest-behind item; items behind it catch up.
-  const behind = first
-    ? items.reduce((a, b) => (b.stage.position < a.stage.position ? b : a))
-    : null;
-  const target =
-    oneCategory && behind ? nextStage(behind.stages, behind.stage.id) : null;
+  const advance = orderStageAdvance(items);
   const sameStage = items.every((i) => i.stage.id === first?.stage.id);
 
   return (
@@ -67,21 +61,17 @@ export function StageControls({
         <p className="text-sm text-muted-foreground">{lockedReason}</p>
       ) : (
         <>
-          {target && (
+          {advance && (
             <Button
               type="button"
               className="h-11 sm:w-fit"
               disabled={pending}
               onClick={() =>
-                run(changeItemStages, {
-                  orderId,
-                  items: items
-                    .filter((i) => i.stage.position < target.position)
-                    .map((i) => ({ itemId: i.id, stageId: target.id })),
-                })
+                run(changeItemStages, { orderId, items: advance.moves })
               }
             >
-              {sameStage ? "Next stage" : "Bring all to"}: {target.name}
+              {advance.sameStage ? "Next stage" : "Bring all to"}:{" "}
+              {advance.target.name}
             </Button>
           )}
           <ul className="flex flex-col gap-2">

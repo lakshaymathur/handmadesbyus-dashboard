@@ -137,3 +137,40 @@ export function deadlineFlag(
     86_400_000;
   return days <= dueSoonDays ? "due_soon" : null;
 }
+
+/** What production-stage tracking needs about each item. */
+export type StagedItem = {
+  id: string;
+  categoryId: string;
+  stage: Stage;
+  /** The item's category's stages. */
+  stages: Stage[];
+};
+
+/**
+ * The one-tap stage advance for an order whose items all share a category (§2.6): the
+ * stage after the furthest-behind item, with every item behind it moving there (so items
+ * at different stages catch up). Null for mixed categories (advance items one by one on
+ * the order page), an empty order, or when every item is finished.
+ */
+export function orderStageAdvance(items: StagedItem[]): {
+  target: Stage;
+  moves: { itemId: string; stageId: string }[];
+  /** Every item was at the same stage before the move. */
+  sameStage: boolean;
+} | null {
+  const first = items[0];
+  if (!first || new Set(items.map((i) => i.categoryId)).size !== 1) return null;
+  const behind = items.reduce((a, b) =>
+    b.stage.position < a.stage.position ? b : a,
+  );
+  const target = nextStage(behind.stages, behind.stage.id);
+  if (!target) return null;
+  return {
+    target,
+    moves: items
+      .filter((i) => i.stage.position < target.position)
+      .map((i) => ({ itemId: i.id, stageId: target.id })),
+    sameStage: items.every((i) => i.stage.id === first.stage.id),
+  };
+}
