@@ -189,18 +189,18 @@ export function DashboardFilterBar({
         })}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex items-center gap-2">
         <button
           type="button"
           aria-expanded={moreOpen}
           aria-controls="more-filters"
           onClick={() => setMoreOpen((o) => !o)}
-          className="flex h-10 items-center gap-1.5 rounded-lg border px-3 text-sm aria-expanded:bg-muted"
+          className="flex h-10 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-sm aria-expanded:bg-muted"
         >
           <SlidersHorizontal className="size-4" aria-hidden />
           Filters{extra > 0 && ` (${extra})`}
         </button>
-        <label className="flex items-center gap-1.5 text-sm">
+        <label className="flex min-w-0 flex-1 items-center gap-1.5 text-sm sm:flex-none">
           <span className="sr-only sm:not-sr-only sm:text-muted-foreground">
             Group by
           </span>
@@ -214,7 +214,7 @@ export function DashboardFilterBar({
                 group: GROUP_BYS.find((g) => g === e.target.value) ?? "none",
               })
             }
-            className={cn(inputClass, "w-auto")}
+            className={cn(inputClass, "min-w-0 sm:w-auto")}
           >
             {GROUP_BYS.map((g) => (
               <option key={g} value={g}>
@@ -290,7 +290,7 @@ function ViewSwitch({
     <div
       role="group"
       aria-label="View"
-      className="ml-auto flex rounded-lg border p-0.5 text-sm"
+      className="ml-auto flex shrink-0 rounded-lg border p-0.5 text-sm"
     >
       {VIEW_OPTIONS.map(({ view, label, icon: Icon }) => (
         <Link

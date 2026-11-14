@@ -1,10 +1,12 @@
 import { Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { DashboardFilterBar } from "@/features/orders/components/dashboard-filters";
+import { KanbanBoard } from "@/features/orders/components/kanban-board";
 import { OrderCard } from "@/features/orders/components/order-card";
 import {
   dashboardUrl,
@@ -64,6 +66,8 @@ async function Dashboard({
   searchParams,
 }: Pick<PageProps<"/orders">, "searchParams">) {
   const filters = parseDashboardFilters(await searchParams);
+  // "Today" belongs to the request, not to a prerender.
+  await connection();
   const today = todayIST();
   // Independent: load the dropdowns, the orders and the due-soon threshold together.
   const [choices, orders, settings] = await Promise.all([
@@ -92,6 +96,12 @@ async function Dashboard({
             "No orders match these filters."
           )}
         </p>
+      ) : filters.view === "board" ? (
+        <KanbanBoard
+          orders={orders}
+          statuses={filters.statuses}
+          {...cardProps}
+        />
       ) : (
         <div className="flex flex-col gap-5">
           {groupOrders(orders, filters.group, today).map((group) => (

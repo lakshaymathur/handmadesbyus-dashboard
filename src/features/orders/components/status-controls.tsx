@@ -74,22 +74,28 @@ export function StatusControls({
   );
 }
 
-function ChangeStatusForm({
+/**
+ * Moves the order to a chosen status, asking for what that status needs. `to` preselects
+ * one (the Kanban board, after a drop on Delivered or Cancelled).
+ */
+export function ChangeStatusForm({
   base,
   status,
   today,
+  to: initialTo,
   onDone,
 }: {
   base: Omit<StatusChangeFormInput, "to">;
   status: OrderStatus;
   today: string;
+  to?: OrderStatus;
   onDone: () => void;
 }) {
   const idPrefix = useId();
   const choices = ORDER_STATUSES.filter((s) => s !== status);
   const form = useActionForm<StatusChangeFormInput>(
-    // Nothing preselected: a stray Save mustn't move the order anywhere.
-    { ...base, to: "", deliveredDate: today },
+    // Nothing preselected unless the caller chose: a stray Save mustn't move the order.
+    { ...base, to: initialTo ?? "", deliveredDate: today },
     (values) => validateThenRun(statusChangeSchema, values, changeStatus),
     { onSuccess: onDone },
   );
