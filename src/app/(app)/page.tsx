@@ -1,15 +1,6 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Home · HandMadesByUs" };
-
-// Placeholder until M5 (order dashboard).
+// The order dashboard (/orders) is home.
 export default function HomePage() {
-  return (
-    <section className="flex flex-col gap-2">
-      <h1 className="font-heading text-xl font-semibold">Home</h1>
-      <p className="text-muted-foreground">
-        Orders and production for today will show here (M5).
-      </p>
-    </section>
-  );
+  redirect("/orders");
 }

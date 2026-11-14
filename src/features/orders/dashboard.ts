@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isDateOnly, type DateOnly } from "@/lib/dates";
 import {
+  OPEN_STATUSES,
   ORDER_STATUSES,
   orderStageAdvance,
   STATUS_LABELS,
@@ -262,10 +263,7 @@ const NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
  */
 export function quickAction(order: DashboardOrder): QuickAction | null {
   const finishedItems = order.items.filter((i) => i.finished).length;
-  if (
-    order.status === "in_production" &&
-    finishedItems < order.items.length
-  ) {
+  if (order.status === "in_production" && finishedItems < order.items.length) {
     const advance = orderStageAdvance(order.items);
     return advance
       ? {
@@ -303,13 +301,21 @@ export type OrderGroup = {
   orders: DashboardOrder[];
 };
 
-/** "Today / This week / Later" (§3.1), with Overdue first. Week = the next 7 days. */
+/**
+ * "Today / This week / Later" (§3.1), with Overdue first and closed orders from the
+ * past (delivered, cancelled…) last. Week = the next 7 days.
+ */
 function promisedBucket(
   order: DashboardOrder,
   today: DateOnly,
 ): { key: string; label: string; rank: number } {
   const days = daysBetween(today, order.promisedDate);
-  if (days < 0) return { key: "overdue", label: "Overdue", rank: 0 };
+  if (days < 0) {
+    // Only an order still being worked on is overdue (§2.6).
+    return OPEN_STATUSES.includes(order.status)
+      ? { key: "overdue", label: "Overdue", rank: 0 }
+      : { key: "earlier", label: "Earlier", rank: 4 };
+  }
   if (days === 0) return { key: "today", label: "Today", rank: 1 };
   if (days <= 7) return { key: "week", label: "This week", rank: 2 };
   return { key: "later", label: "Later", rank: 3 };

@@ -1,7 +1,6 @@
 import {
   ClipboardList,
   Ellipsis,
-  House,
   Package,
   Users,
   type LucideIcon,
@@ -16,7 +15,6 @@ export type NavItem = {
 };
 
 export const navItems: NavItem[] = [
-  { href: "/", label: "Home", icon: House },
   { href: "/orders", label: "Orders", icon: ClipboardList },
   { href: "/customers", label: "Customers", icon: Users },
   { href: "/products", label: "Products", icon: Package },

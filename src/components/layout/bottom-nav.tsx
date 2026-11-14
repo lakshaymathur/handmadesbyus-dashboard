@@ -27,7 +27,7 @@ function BottomNavLinks({ pathname }: { pathname: string | null }) {
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
     >
-      <ul className="mx-auto grid max-w-md grid-cols-5">
+      <ul className="mx-auto grid max-w-md grid-cols-4">
         {navItems.map((item) => {
           const { href, label, icon: Icon } = item;
           const active = pathname !== null && isActive(pathname, item);

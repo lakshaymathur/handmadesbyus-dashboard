@@ -1,18 +1,28 @@
-import { ChevronRight, Plus, Search } from "lucide-react";
+import { Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { ListSkeleton, PageHeader } from "@/components/page-header";
+import { PageHeader } from "@/components/page-header";
 import { buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { StatusBadge } from "@/features/orders/components/status-badge";
-import { getOrders, ORDER_LIST_LIMIT } from "@/features/orders/queries";
-import { formatDateOnly } from "@/lib/dates";
-import { formatMoney } from "@/lib/money";
+import { DashboardFilterBar } from "@/features/orders/components/dashboard-filters";
+import { OrderCard } from "@/features/orders/components/order-card";
+import {
+  dashboardUrl,
+  DEFAULT_FILTERS,
+  groupOrders,
+  parseDashboardFilters,
+} from "@/features/orders/dashboard";
+import {
+  DASHBOARD_LIMIT,
+  getDashboardFilterChoices,
+  getDashboardOrders,
+} from "@/features/orders/queries";
+import { getGeneralSettings } from "@/features/settings/queries";
+import { todayIST } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "Orders · HandMadesByUs" };
 
-// A plain list until the order dashboard (M5).
+/** The order dashboard (§3.1): home of the app. */
 export default function OrdersPage({ searchParams }: PageProps<"/orders">) {
   return (
     <section className="flex flex-col gap-4">
@@ -28,78 +38,90 @@ export default function OrdersPage({ searchParams }: PageProps<"/orders">) {
           </Link>
         }
       />
-      <Suspense fallback={<ListSkeleton />}>
-        <OrderList searchParams={searchParams} />
+      {/* Filters come from the URL, so they're read inside <Suspense>. */}
+      <Suspense fallback={<DashboardSkeleton />}>
+        <Dashboard searchParams={searchParams} />
       </Suspense>
     </section>
   );
 }
 
-async function OrderList({
+function DashboardSkeleton() {
+  return (
+    <div className="flex flex-col gap-3" aria-busy="true" aria-label="Loading">
+      <div className="h-11 animate-pulse rounded-lg bg-muted" />
+      <div className="h-9 animate-pulse rounded-lg bg-muted" />
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="h-44 animate-pulse rounded-lg bg-muted" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+async function Dashboard({
   searchParams,
 }: Pick<PageProps<"/orders">, "searchParams">) {
-  const { q } = await searchParams;
-  const query = (typeof q === "string" ? q : "").slice(0, 100);
-  const orders = await getOrders(query);
+  const filters = parseDashboardFilters(await searchParams);
+  const today = todayIST();
+  // Independent: load the dropdowns, the orders and the due-soon threshold together.
+  const [choices, orders, settings] = await Promise.all([
+    getDashboardFilterChoices(),
+    getDashboardOrders(filters, today),
+    getGeneralSettings(),
+  ]);
+  const cardProps = { today, dueSoonDays: settings.dueSoonDays };
+  const unfiltered =
+    dashboardUrl({ ...filters, view: "cards" }) ===
+    dashboardUrl(DEFAULT_FILTERS);
+
   return (
     <>
-      <form role="search" action="/orders" className="relative">
-        <Search
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden
-        />
-        <Input
-          type="search"
-          name="q"
-          defaultValue={query}
-          placeholder="Order code, customer name or mobile"
-          aria-label="Search orders"
-          autoComplete="off"
-          enterKeyHint="search"
-          className="h-11 pl-9"
-        />
-      </form>
+      <DashboardFilterBar filters={filters} choices={choices} />
       {orders.length === 0 ? (
         <p className="py-6 text-center text-muted-foreground">
-          {query ? `No order matches “${query}”.` : "No orders yet."}
+          {unfiltered ? (
+            <>
+              No open orders.{" "}
+              <Link href="/orders/new" className="underline">
+                Add one
+              </Link>
+            </>
+          ) : (
+            "No orders match these filters."
+          )}
         </p>
       ) : (
-        <ul className="divide-y rounded-lg border">
-          {orders.map((o) => (
-            <li key={o.id}>
-              <Link
-                href={`/orders/${o.id}`}
-                className="flex min-h-16 items-center gap-3 px-3 py-2 hover:bg-muted"
-              >
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium">{o.code}</span>
-                    <StatusBadge status={o.status} />
-                    {o.priority === "urgent" && (
-                      <span className="text-xs font-semibold text-destructive">
-                        Urgent
-                      </span>
-                    )}
+        <div className="flex flex-col gap-5">
+          {groupOrders(orders, filters.group, today).map((group) => (
+            <section
+              key={group.key}
+              aria-label={group.label || undefined}
+              className="flex flex-col gap-2"
+            >
+              {group.label && (
+                <h2 className="flex items-baseline gap-2 font-medium">
+                  {group.label}
+                  <span className="text-sm text-muted-foreground">
+                    {group.orders.length}
                   </span>
-                  <span className="text-sm wrap-anywhere text-muted-foreground">
-                    {o.customerName} · promised {formatDateOnly(o.promisedDate)}
-                  </span>
-                </span>
-                <span className="text-sm font-medium">
-                  {formatMoney(o.total)}
-                </span>
-                <ChevronRight
-                  className="size-4 shrink-0 text-muted-foreground"
-                  aria-hidden
-                />
-              </Link>
-            </li>
+                </h2>
+              )}
+              <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {group.orders.map((order) => (
+                  <li key={order.id}>
+                    <OrderCard order={order} {...cardProps} />
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       )}
-      {orders.length === ORDER_LIST_LIMIT && (
+      {orders.length === DASHBOARD_LIMIT && (
         <p className="text-center text-sm text-muted-foreground">
-          Showing the {ORDER_LIST_LIMIT} newest. Search to find others.
+          Showing the first {DASHBOARD_LIMIT}. Filter or search to narrow it.
         </p>
       )}
     </>

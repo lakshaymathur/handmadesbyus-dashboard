@@ -306,6 +306,19 @@ describe("groupOrders", () => {
     ]);
   });
 
+  it("puts closed orders from the past under Earlier, not Overdue", () => {
+    const delivered = order({
+      id: "e",
+      status: "delivered",
+      promisedDate: "2026-11-10",
+    });
+    expect(ids(groupOrders([a, delivered, b], "promised", today))).toEqual([
+      ["Overdue", ["a"]],
+      ["Today", ["b"]],
+      ["Earlier", ["e"]],
+    ]);
+  });
+
   it("groups by customer name", () => {
     expect(ids(groupOrders([c, a], "customer", today))).toEqual([
       ["Ananya Rao", ["a"]],
