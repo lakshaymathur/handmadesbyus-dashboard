@@ -745,11 +745,16 @@ describe("a customer's orders", () => {
       ["2026-11-10", "in_production"],
       ["2026-11-01", "delivered"],
     ]);
+    const deliveredTotal = (await getOrder(delivered))?.totals.total ?? 0;
+    const openTotal = list[1]?.total ?? 0;
     expect(stats).toEqual({
       orders: 2,
       open: 1,
-      lifetimeSpend: (await getOrder(delivered))?.totals.total,
+      lifetimeSpend: deliveredTotal,
       lastOrderDate: "2026-11-10",
+      // Nothing paid: the delivered and open orders owe their totals; cancelled owes 0.
+      balanceDue: deliveredTotal + openTotal,
+      refundDue: 0,
     });
     // Another customer's orders aren't included.
     const rohit = await db

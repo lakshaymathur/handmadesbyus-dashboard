@@ -21,6 +21,9 @@ import {
 import { lineTotal, unitPriceWithExtras } from "@/features/orders/pricing";
 import { getOrder } from "@/features/orders/queries";
 import { CHANNEL_LABELS, type Channel } from "@/features/orders/schema";
+import { paymentSummary } from "@/features/payments/balance";
+import { PaymentSection } from "@/features/payments/components/payment-section";
+import { getOrderPayments } from "@/features/payments/queries";
 import { getGeneralSettings } from "@/features/settings/queries";
 import { ShipmentSection } from "@/features/shipments/components/shipment-section";
 import {
@@ -46,12 +49,14 @@ export default function OrderPage({ params }: PageProps<"/orders/[id]">) {
 async function Order({ params }: Pick<PageProps<"/orders/[id]">, "params">) {
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
-  const [order, settings, shipments, shipmentChoices] = await Promise.all([
-    getOrder(id),
-    getGeneralSettings(),
-    getOrderShipments(id),
-    getShipmentChoices(),
-  ]);
+  const [order, settings, shipments, shipmentChoices, payments] =
+    await Promise.all([
+      getOrder(id),
+      getGeneralSettings(),
+      getOrderShipments(id),
+      getShipmentChoices(),
+      getOrderPayments(id),
+    ]);
   if (!order) notFound();
   const today = todayIST();
   const flag = deadlineFlag(
@@ -210,12 +215,20 @@ async function Order({ params }: Pick<PageProps<"/orders/[id]">, "params">) {
       </PageSection>
 
       <PageSection title="Price">
-        <PriceBreakdown totals={order.totals}>
-          <dt className="text-muted-foreground">Paid / balance due</dt>
-          <dd className="text-right text-muted-foreground">
-            With payments (M6)
-          </dd>
-        </PriceBreakdown>
+        <PriceBreakdown totals={order.totals} />
+      </PageSection>
+
+      <PageSection title="Payments">
+        <PaymentSection
+          orderId={order.id}
+          summary={paymentSummary({
+            total: order.totals.total,
+            paid: payments.reduce((sum, p) => sum + p.amount, 0),
+            status: order.status,
+          })}
+          payments={payments}
+          today={today}
+        />
       </PageSection>
 
       <PageSection title="Delivery address">

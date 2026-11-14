@@ -39,6 +39,7 @@ import {
 } from "@/features/customers/schema";
 import { requireUser } from "@/lib/auth/session";
 import { likeEscape } from "@/lib/like";
+import { netPaidByOrder } from "@/features/payments/queries";
 import { photoUrl } from "@/lib/photo-url";
 import { formatCustomerId } from "@/lib/ids";
 import { customerName } from "@/features/customers/format";
@@ -159,6 +160,8 @@ export type OrderSummary = {
   status: OrderStatus;
   priority: "normal" | "urgent";
   total: number;
+  /** Net paid (payments minus refunds). */
+  paid: number;
 };
 
 /** A customer's orders, newest first (for their page and totals). */
@@ -187,7 +190,10 @@ async function getCustomerOrderList(
     .where(eq(orders.customerId, customerId))
     .orderBy(desc(orders.orderDate), desc(orders.code));
   const rows = await listQuery;
-  const totals = await totalsFor(rows);
+  const [totals, paid] = await Promise.all([
+    totalsFor(rows),
+    netPaidByOrder(rows.map((r) => r.id)),
+  ]);
   return rows.map((row) => ({
     id: row.id,
     code: row.code,
@@ -198,6 +204,7 @@ async function getCustomerOrderList(
     status: row.status,
     priority: row.priority,
     total: totals.get(row.id)?.total ?? 0,
+    paid: paid.get(row.id) ?? 0,
   }));
 }
 

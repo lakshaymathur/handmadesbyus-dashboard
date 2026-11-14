@@ -167,7 +167,17 @@ async function Customer({
             {stats.lastOrderDate ? formatDateOnly(stats.lastOrderDate) : "—"}
           </dd>
           <dt className="text-muted-foreground">Balance due</dt>
-          <dd className="text-muted-foreground">With payments (M6)</dd>
+          <dd className={stats.balanceDue > 0 ? "text-destructive" : ""}>
+            {formatMoney(stats.balanceDue)}
+          </dd>
+          {stats.refundDue > 0 && (
+            <>
+              <dt className="text-muted-foreground">Refund due</dt>
+              <dd className="text-destructive">
+                {formatMoney(stats.refundDue)}
+              </dd>
+            </>
+          )}
         </dl>
         {orders.length > 0 && (
           <ul className="divide-y rounded-lg border">
