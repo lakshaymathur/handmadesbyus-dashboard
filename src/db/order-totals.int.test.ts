@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { paymentSummary } from "@/features/payments/balance";
 import { orderTotals, type Discount } from "@/features/orders/pricing";
@@ -226,7 +226,7 @@ describe("orderTotalsSql", () => {
     const t = orderTotalsSql();
     const rows = await db
       .select({
-        orderId: t.orderId,
+        orderId: orders.id,
         subtotal: t.subtotal,
         customisations: t.customisations,
         discount: t.discount,
@@ -236,7 +236,8 @@ describe("orderTotalsSql", () => {
         paid: t.paid,
         state: paymentStateSql(t),
       })
-      .from(t);
+      .from(orders)
+      .innerJoinLateral(t, sql`true`);
     const byId = new Map(rows.map((row) => [row.orderId, row]));
     expect(rows).toHaveLength(built.length);
     for (const order of built) {
@@ -294,8 +295,9 @@ describe("orderTotalsSql", () => {
     for (const [n, c] of cases.entries()) {
       const [row] = await db
         .select({ discount: t.discount })
-        .from(t)
-        .where(eq(t.orderId, ids[n] ?? ""));
+        .from(orders)
+        .innerJoinLateral(t, sql`true`)
+        .where(eq(orders.id, ids[n] ?? ""));
       expect(row?.discount).toBe(c.discount);
     }
   });

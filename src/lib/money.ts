@@ -93,10 +93,21 @@ export function formatMoneyShort(paise: number): string {
   assertPaise(paise);
   const sign = paise < 0 ? "-" : "";
   const rupees = Math.abs(paise) / 100;
-  const short = (value: number, unit: string) =>
-    `${sign}₹${Number(value.toFixed(value < 10 ? 1 : 0))}${unit}`;
-  if (rupees >= 1_00_00_000) return short(rupees / 1_00_00_000, "Cr");
-  if (rupees >= 1_00_000) return short(rupees / 1_00_000, "L");
-  if (rupees >= 1_000) return short(rupees / 1_000, "k");
-  return `${sign}₹${Math.round(rupees)}`;
+  if (Math.round(rupees) < 1_000) return `${sign}₹${Math.round(rupees)}`;
+  // Round first, then pick the unit, so ₹99,999 is "₹1L", not "₹100k".
+  const units = [
+    { size: 1_000, suffix: "k" },
+    { size: 1_00_000, suffix: "L" },
+    { size: 1_00_00_000, suffix: "Cr" },
+  ];
+  for (const [i, { size, suffix }] of units.entries()) {
+    const value = rupees / size;
+    const rounded =
+      value < 10 ? Math.round(value * 10) / 10 : Math.round(value);
+    const next = units[i + 1];
+    if (!next || rounded < next.size / size) {
+      return `${sign}₹${rounded}${suffix}`;
+    }
+  }
+  return `${sign}₹${Math.round(rupees)}`; // unreachable: the last unit always returns
 }

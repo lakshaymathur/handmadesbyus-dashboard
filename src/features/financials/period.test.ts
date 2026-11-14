@@ -41,19 +41,42 @@ describe("parsePeriod", () => {
     ).toMatchObject({ kind: "custom", from: "2026-01-05", to: "2026-01-05" });
   });
 
-  it("falls back to this month for a bad custom range", () => {
-    for (const params of [
-      { period: "custom" },
-      { period: "custom", from: "2026-01-05" },
-      { period: "custom", from: "2026-01-10", to: "2026-01-05" },
-      { period: "custom", from: "2026-02-30", to: "2026-03-05" },
-      { period: "custom", from: "2000-01-01", to: "2026-01-01" },
-      { period: "decade" },
-    ]) {
-      expect(parsePeriod(params, TODAY).kind, JSON.stringify(params)).toBe(
-        "this-month",
-      );
+  it("keeps Custom with an error for a bad range, showing this month", () => {
+    for (const [params, why] of [
+      [{ period: "custom" }, "Choose a valid start and end date."],
+      [
+        { period: "custom", from: "2026-01-05" },
+        "Choose a valid start and end date.",
+      ],
+      [
+        { period: "custom", from: "2026-02-30", to: "2026-03-05" },
+        "Choose a valid start and end date.",
+      ],
+      [
+        { period: "custom", from: "2026-01-10", to: "2026-01-05" },
+        "The start date is after the end date.",
+      ],
+      [
+        { period: "custom", from: "2000-01-01", to: "2026-01-01" },
+        "Choose at most 3 years.",
+      ],
+    ] as const) {
+      expect(parsePeriod(params, TODAY), JSON.stringify(params)).toEqual({
+        kind: "custom",
+        from: "2026-01-01",
+        to: "2026-01-31",
+        label: "January 2026",
+        error: `${why} Showing January 2026 instead.`,
+      });
     }
+  });
+
+  it("treats an unknown period as this month", () => {
+    expect(parsePeriod({ period: "decade" }, TODAY)).toMatchObject({
+      kind: "this-month",
+      from: "2026-01-01",
+    });
+    expect(parsePeriod({ period: "decade" }, TODAY).error).toBeUndefined();
   });
 });
 

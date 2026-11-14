@@ -1,5 +1,6 @@
 "use client";
 
+import { SegmentedControl, segmentClass } from "@/components/segmented-control";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useTransition } from "react";
@@ -83,11 +84,7 @@ export function ProductFilterBar({
         {select("colourId", "Colour", colours)}
       </div>
       <div className="flex items-center justify-between gap-2">
-        <div
-          role="group"
-          aria-label="Show"
-          className="flex rounded-lg border p-0.5 text-sm"
-        >
+        <SegmentedControl label="Show">
           {(Object.keys(STATUS_LABELS) as ProductStatus[]).map((status) => (
             <Link
               key={status}
@@ -100,17 +97,12 @@ export function ProductFilterBar({
                 e.preventDefault();
                 apply({ ...shown, status });
               }}
-              className={cn(
-                "flex h-9 items-center rounded-md px-3",
-                shown.status === status
-                  ? "bg-foreground text-background"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
+              className={segmentClass(shown.status === status)}
             >
               {STATUS_LABELS[status]}
             </Link>
           ))}
-        </div>
+        </SegmentedControl>
         {filtered && (
           <Link
             href="/products"

@@ -131,4 +131,12 @@ describe("formatMoneyShort (chart axes)", () => {
     expect(formatMoneyShort(2_30_00_000_00)).toBe("₹2.3Cr");
     expect(formatMoneyShort(-1_500_00)).toBe("-₹1.5k");
   });
+
+  it("rounds before choosing the unit", () => {
+    expect(formatMoneyShort(99_950)).toBe("₹1k"); // ₹999.50
+    expect(formatMoneyShort(99_999_00)).toBe("₹1L"); // ₹99,999
+    expect(formatMoneyShort(99_99_999_00)).toBe("₹1Cr");
+    expect(formatMoneyShort(9_960_00)).toBe("₹10k");
+    expect(formatMoneyShort(500_00_00_000_00)).toBe("₹500Cr");
+  });
 });

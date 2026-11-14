@@ -40,7 +40,6 @@ import {
 } from "@/features/customers/schema";
 import { requireUser } from "@/lib/auth/session";
 import { likeEscape } from "@/lib/like";
-import { netPaidByOrder } from "@/features/payments/queries";
 import { trackingUrl } from "@/features/shipments/schema";
 import { photoUrl } from "@/lib/photo-url";
 import { formatCustomerId } from "@/lib/ids";
@@ -74,53 +73,6 @@ function discountFrom(row: DiscountColumns): Discount {
     return { type: "percent", bp: row.discountPercentBp };
   }
   return { type: "none" };
-}
-
-/** Totals for these orders, from their own snapshots (never the catalogue). */
-async function totalsFor(
-  rows: (DiscountColumns & { id: string; shippingCharged: number })[],
-): Promise<Map<string, OrderTotals>> {
-  const ids = rows.map((r) => r.id);
-  if (ids.length === 0) return new Map();
-  const [items, extras] = await Promise.all([
-    db
-      .select({
-        id: orderItems.id,
-        orderId: orderItems.orderId,
-        quantity: orderItems.quantity,
-        unitPrice: orderItems.unitPrice,
-        unitCost: orderItems.unitCost,
-      })
-      .from(orderItems)
-      .where(inArray(orderItems.orderId, ids)),
-    db
-      .select({
-        itemId: orderItemCustomisations.orderItemId,
-        price: orderItemCustomisations.price,
-        cost: orderItemCustomisations.cost,
-      })
-      .from(orderItemCustomisations)
-      .innerJoin(
-        orderItems,
-        eq(orderItems.id, orderItemCustomisations.orderItemId),
-      )
-      .where(inArray(orderItems.orderId, ids)),
-  ]);
-  return new Map(
-    rows.map((order) => [
-      order.id,
-      orderTotals({
-        items: items
-          .filter((i) => i.orderId === order.id)
-          .map((i) => ({
-            ...i,
-            customisations: extras.filter((e) => e.itemId === i.id),
-          })),
-        discount: discountFrom(order),
-        shippingCharged: order.shippingCharged,
-      }),
-    ]),
-  );
 }
 
 /**
@@ -193,7 +145,8 @@ async function getCustomerOrderList(
   customerId: string,
 ): Promise<OrderSummary[]> {
   await requireUser();
-  const listQuery = db
+  const totals = orderTotalsSql();
+  const rows = await db
     .select({
       id: orders.id,
       code: orders.code,
@@ -201,23 +154,17 @@ async function getCustomerOrderList(
       promisedDate: orders.promisedDate,
       status: orders.status,
       priority: orders.priority,
-      discountType: orders.discountType,
-      discountFlat: orders.discountFlat,
-      discountPercentBp: orders.discountPercentBp,
-      shippingCharged: orders.shippingCharged,
+      total: totals.total,
+      paid: totals.paid,
       customerNumber: customers.number,
       firstName: customers.firstName,
       lastName: customers.lastName,
     })
     .from(orders)
     .innerJoin(customers, eq(customers.id, orders.customerId))
+    .innerJoinLateral(totals, sql`true`)
     .where(eq(orders.customerId, customerId))
     .orderBy(desc(orders.orderDate), desc(orders.code));
-  const rows = await listQuery;
-  const [totals, paid] = await Promise.all([
-    totalsFor(rows),
-    netPaidByOrder(rows.map((r) => r.id)),
-  ]);
   return rows.map((row) => ({
     id: row.id,
     code: row.code,
@@ -227,8 +174,8 @@ async function getCustomerOrderList(
     promisedDate: row.promisedDate,
     status: row.status,
     priority: row.priority,
-    total: totals.get(row.id)?.total ?? 0,
-    paid: paid.get(row.id) ?? 0,
+    total: row.total,
+    paid: row.paid,
   }));
 }
 
@@ -537,7 +484,7 @@ export async function getDashboardOrders(
     })
     .from(orders)
     .innerJoin(customers, eq(customers.id, orders.customerId))
-    .innerJoin(totals, eq(totals.orderId, orders.id))
+    .innerJoinLateral(totals, sql`true`)
     .where(
       and(
         inArray(orders.status, statusesToShow(filters)),

@@ -22,6 +22,8 @@ export type Period = {
   /** Inclusive. */
   to: DateOnly;
   label: string;
+  /** Why the custom dates asked for weren't used (this month is shown instead). */
+  error?: string;
 };
 
 /** The longest custom range, so one page load can't sum decades by mistake. */
@@ -34,8 +36,9 @@ function monthPeriod(kind: PeriodKind, month: string): Period {
 }
 
 /**
- * /financials?period=last-month, or ?period=custom&from=…&to=…. Anything missing or
- * invalid (a custom range without both dates, backwards, or too long) is this month.
+ * /financials?period=last-month, or ?period=custom&from=…&to=…. A custom range that's
+ * missing a date, backwards or too long shows this month's figures but stays on
+ * Custom, with `error` saying why; anything else unknown is this month.
  */
 export function parsePeriod(params: Params, today: DateOnly): Period {
   const thisMonth = monthOf(today);
@@ -46,7 +49,15 @@ export function parsePeriod(params: Params, today: DateOnly): Period {
   if (kind === "custom") {
     const from = dateParam(params.from);
     const to = dateParam(params.to);
-    if (from && to && from <= to && daysBetween(from, to) < MAX_CUSTOM_DAYS) {
+    const error =
+      !from || !to
+        ? "Choose a valid start and end date."
+        : from > to
+          ? "The start date is after the end date."
+          : daysBetween(from, to) >= MAX_CUSTOM_DAYS
+            ? "Choose at most 3 years."
+            : undefined;
+    if (from && to && !error) {
       return {
         kind: "custom",
         from,
@@ -54,6 +65,10 @@ export function parsePeriod(params: Params, today: DateOnly): Period {
         label: `${formatDateOnly(from)} – ${formatDateOnly(to)}`,
       };
     }
+    return {
+      ...monthPeriod("custom", thisMonth),
+      error: `${error} Showing ${formatYearMonth(thisMonth)} instead.`,
+    };
   }
   return monthPeriod("this-month", thisMonth);
 }

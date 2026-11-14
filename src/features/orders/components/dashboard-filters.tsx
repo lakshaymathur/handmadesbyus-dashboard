@@ -1,5 +1,6 @@
 "use client";
 
+import { SegmentedControl, segmentClass } from "@/components/segmented-control";
 import {
   LayoutGrid,
   Search,
@@ -311,11 +312,7 @@ function ViewSwitch({
   apply: (next: DashboardFilters) => void;
 }) {
   return (
-    <div
-      role="group"
-      aria-label="View"
-      className="ml-auto flex shrink-0 rounded-lg border p-0.5 text-sm"
-    >
+    <SegmentedControl label="View" className="ml-auto shrink-0">
       {VIEW_OPTIONS.map(({ view, label, icon: Icon }) => (
         <Link
           key={view}
@@ -328,17 +325,12 @@ function ViewSwitch({
             e.preventDefault();
             apply({ ...shown, view });
           }}
-          className={cn(
-            "flex h-9 items-center gap-1.5 rounded-md px-3",
-            shown.view === view
-              ? "bg-foreground text-background"
-              : "text-muted-foreground hover:text-foreground",
-          )}
+          className={segmentClass(shown.view === view, "gap-1.5")}
         >
           <Icon className="size-4" aria-hidden />
           <span className="max-sm:sr-only">{label}</span>
         </Link>
       ))}
-    </div>
+    </SegmentedControl>
   );
 }

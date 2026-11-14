@@ -1,3 +1,4 @@
+import { SegmentedControl, segmentClass } from "@/components/segmented-control";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -21,10 +22,7 @@ const PERIOD_CHOICES = [
 export function PeriodPicker({ period }: { period: Period }) {
   return (
     <div className="flex flex-col gap-3">
-      <nav
-        aria-label="Period"
-        className="flex w-fit rounded-lg border p-0.5 text-sm"
-      >
+      <SegmentedControl label="Period" as="nav">
         {PERIOD_CHOICES.map(({ kind, label }) => (
           <Link
             key={kind}
@@ -34,17 +32,17 @@ export function PeriodPicker({ period }: { period: Period }) {
                 : periodUrl(kind)
             }
             aria-current={period.kind === kind ? "true" : undefined}
-            className={cn(
-              "flex h-9 items-center rounded-md px-3",
-              period.kind === kind
-                ? "bg-foreground text-background"
-                : "text-muted-foreground hover:text-foreground",
-            )}
+            className={segmentClass(period.kind === kind)}
           >
             {label}
           </Link>
         ))}
-      </nav>
+      </SegmentedControl>
+      {period.error && (
+        <p role="alert" className="text-sm text-destructive">
+          {period.error}
+        </p>
+      )}
       {period.kind === "custom" && (
         <form
           action="/financials"
@@ -310,7 +308,7 @@ function OrderMoneyList({
 
 /** Money still to collect, and money to give back, as of today. */
 export function Balances({ report }: { report: FinancialsReport }) {
-  const { receivables, refundsDue } = report;
+  const { receivables, returnedUnpaid, refundsDue } = report;
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
@@ -348,6 +346,29 @@ export function Balances({ report }: { report: FinancialsReport }) {
             </span>
           </h3>
           <OrderMoneyList orders={refundsDue.orders} count={refundsDue.count} />
+        </div>
+      )}
+      {returnedUnpaid.count > 0 && (
+        <div className="flex flex-col gap-3">
+          <h3 className="flex items-baseline justify-between gap-3 font-medium">
+            <span>
+              Returned, unpaid{" "}
+              <span className="text-sm font-normal text-muted-foreground">
+                {plural(returnedUnpaid.count, "order")}
+              </span>
+            </span>
+            <span className="tabular-nums">
+              {formatMoney(returnedUnpaid.total)}
+            </span>
+          </h3>
+          <p className="text-sm text-muted-foreground">
+            Came back to us (RTO) without being paid for, so not counted as
+            money to collect.
+          </p>
+          <OrderMoneyList
+            orders={returnedUnpaid.orders}
+            count={returnedUnpaid.count}
+          />
         </div>
       )}
     </div>

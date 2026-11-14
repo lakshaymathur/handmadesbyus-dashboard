@@ -237,8 +237,10 @@ beforeEach(async () => {
     ],
   });
   // Returned at 01:30 IST on 1 November (still 31 October in UTC): November's cost.
+  // Unpaid, so it's "returned, unpaid", not money to collect.
   await order("e", {
     status: "returned",
+    items: [{ product: "box", quantity: 1 }],
     shipmentCosts: [90],
     returnedAt: [new Date("2026-10-31T20:00:00Z")],
   });
@@ -285,6 +287,29 @@ describe("getFinancials", () => {
     ]);
   });
 
+  it("gives the same sums for a whole month whether read off the trend or queried", async () => {
+    // October as last month (from the trend's sums) and as a custom range ending on a
+    // later day (queried on its own) differ only by what's after 31 October.
+    const fromTrend = await getFinancials(OCTOBER);
+    const queried = await getFinancials({
+      from: "2026-10-01",
+      to: "2026-10-30",
+    });
+    expect(queried.sums).toEqual({
+      ...fromTrend.sums,
+      revenue: 1900,
+      cogs: 800,
+      discounts: 200,
+      shippingCharged: 100,
+      courierCost: 140,
+      deliveredOrders: 1,
+      expenses: 300,
+    });
+    expect(queried.expensesByCategory).toEqual([
+      { category: "packaging", amount: 300 },
+    ]);
+  });
+
   it("adds up across months for a custom range", async () => {
     const report = await getFinancials({
       from: "2026-10-01",
@@ -327,6 +352,11 @@ describe("getFinancials", () => {
       count: 1,
       total: -200,
       orders: [{ id: ids.d, status: "cancelled", due: -200 }],
+    });
+    expect(report.returnedUnpaid).toMatchObject({
+      count: 1,
+      total: 1000,
+      orders: [{ id: ids.e, status: "returned", due: 1000 }],
     });
   });
 

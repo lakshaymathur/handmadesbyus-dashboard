@@ -7,6 +7,7 @@ import {
   gt,
   inArray,
   lt,
+  ne,
   sql,
   type SQLWrapper,
 } from "drizzle-orm";
@@ -67,11 +68,14 @@ const EMPTY_MONTH: MonthSums = {
   returnedOrders: 0,
 };
 
-/** Revenue, costs and expenses per month within `range`. */
-async function sumsByMonth(range: Range): Promise<{
+type MonthlySums = {
   months: Map<YearMonth, MonthSums>;
-  expensesByCategory: Map<ExpenseCategory, number>;
-}> {
+  /** Expenses per month, per category. */
+  expenses: Map<YearMonth, Map<ExpenseCategory, number>>;
+};
+
+/** Revenue, costs and expenses per month within `range`. */
+async function sumsByMonth(range: Range): Promise<MonthlySums> {
   const t = orderTotalsSql();
   const deliveredMonth = sql<string>`to_char(${orders.deliveredDate}, 'YYYY-MM')`;
   // When each returned order last became Returned.
@@ -100,8 +104,8 @@ async function sumsByMonth(range: Range): Promise<{
         shippingCharged: total(t.shippingCharged),
         orders: sql<number>`count(*)::int`,
       })
-      .from(t)
-      .innerJoin(orders, eq(orders.id, t.orderId))
+      .from(orders)
+      .innerJoinLateral(t, sql`true`)
       .where(deliveredIn(range))
       .groupBy(deliveredMonth),
     db
@@ -157,15 +161,25 @@ async function sumsByMonth(range: Range): Promise<{
     at(r.month).rtoCourierCost = r.cost;
     at(r.month).returnedOrders = r.orders;
   }
-  const expensesByCategory = new Map<ExpenseCategory, number>();
+  const expenseMonths = new Map<YearMonth, Map<ExpenseCategory, number>>();
   for (const e of spent) {
     at(e.month).expenses += e.amount;
-    expensesByCategory.set(
-      e.category,
-      (expensesByCategory.get(e.category) ?? 0) + e.amount,
-    );
+    const byCategory = expenseMonths.get(e.month) ?? new Map();
+    byCategory.set(e.category, e.amount);
+    expenseMonths.set(e.month, byCategory);
   }
-  return { months, expensesByCategory };
+  return { months, expenses: expenseMonths };
+}
+
+/** Only the months from `from` to `to` (inclusive) of `sums`. */
+function monthsBetween(
+  sums: MonthlySums,
+  from: YearMonth,
+  to: YearMonth,
+): MonthlySums {
+  const inside = <V>(map: Map<YearMonth, V>) =>
+    new Map([...map].filter(([m]) => m >= from && m <= to));
+  return { months: inside(sums.months), expenses: inside(sums.expenses) };
 }
 
 function addUp(months: Iterable<MonthSums>): MonthSums {
@@ -196,9 +210,9 @@ async function productSales(range: Range): Promise<ProductSales[]> {
       quantity: sql<number>`sum(${lines.quantity})::int`,
       profit: total(sql`${lines.lineTotal} - ${share} - ${lines.lineCost}`),
     })
-    .from(lines)
-    .innerJoin(orders, eq(orders.id, lines.orderId))
-    .innerJoin(t, eq(t.orderId, orders.id))
+    .from(orders)
+    .innerJoinLateral(t, sql`true`)
+    .innerJoinLateral(lines, sql`true`)
     .innerJoin(products, eq(products.id, lines.productId))
     .where(deliveredIn(range))
     .groupBy(products.id, products.name)
@@ -214,20 +228,33 @@ export type MoneyOrder = {
   due: number;
 };
 
-/** Up to this many orders are listed under receivables and refunds due. */
+/** Up to this many orders are listed in each group of balances. */
 export const MONEY_LIST_LIMIT = 100;
 
-/**
- * Orders with money still due (`sign` 1) or owed back (`sign` -1) today, delivered
- * first then soonest promised, with the count and total of all of them.
- */
-async function ordersWithBalance(sign: 1 | -1): Promise<{
+export type BalanceGroup = {
   count: number;
   total: number;
   orders: MoneyOrder[];
-}> {
+};
+
+/**
+ * Orders with a balance today, delivered first then soonest promised, with the count
+ * and total of all of them:
+ * - `collect`: money still due on orders that are open or delivered;
+ * - `returned`: money unpaid on returned (RTO) orders, rarely collectable, so kept
+ *   out of what's to collect;
+ * - `refund`: money owed back (overpaid or cancelled).
+ */
+async function ordersWithBalance(
+  kind: "collect" | "returned" | "refund",
+): Promise<BalanceGroup> {
   const t = orderTotalsSql();
   const due = dueSql(t);
+  const which = {
+    collect: and(gt(due, 0), ne(orders.status, "returned")),
+    returned: and(gt(due, 0), eq(orders.status, "returned")),
+    refund: lt(due, 0),
+  }[kind];
   const rows = await db
     .select({
       id: orders.id,
@@ -239,10 +266,10 @@ async function ordersWithBalance(sign: 1 | -1): Promise<{
       count: sql<number>`count(*) OVER ()`.mapWith(Number),
       sum: sql<number>`sum(${due}) OVER ()`.mapWith(Number),
     })
-    .from(t)
-    .innerJoin(orders, eq(orders.id, t.orderId))
+    .from(orders)
+    .innerJoinLateral(t, sql`true`)
     .innerJoin(customers, eq(customers.id, orders.customerId))
-    .where(sign > 0 ? gt(due, 0) : lt(due, 0))
+    .where(which)
     .orderBy(
       desc(sql`${orders.status} = 'delivered'`),
       asc(orders.promisedDate),
@@ -269,8 +296,9 @@ export type FinancialsReport = {
   pipeline: { orders: number; value: number; paid: number };
   /** Payments dated in the period. */
   cash: { received: number; refunded: number };
-  receivables: Awaited<ReturnType<typeof ordersWithBalance>>;
-  refundsDue: Awaited<ReturnType<typeof ordersWithBalance>>;
+  receivables: BalanceGroup;
+  returnedUnpaid: BalanceGroup;
+  refundsDue: BalanceGroup;
   /** The 12 months ending with the period's last month. */
   trend: TrendPoint[];
   top: { byQuantity: ProductSales[]; byProfit: ProductSales[] };
@@ -287,41 +315,66 @@ export async function getFinancials(period: Range): Promise<FinancialsReport> {
     to: monthRange(lastMonth).to,
   };
   const t = orderTotalsSql();
+  // A period of whole months inside the trend's range is read off the trend's sums
+  // rather than queried again (this month and last month always are).
+  const firstMonth = monthOf(period.from);
+  const wholeMonths =
+    period.from === monthRange(firstMonth).from &&
+    period.to === monthRange(lastMonth).to &&
+    period.from >= trendRange.from;
 
-  const [inPeriod, trendSums, sales, pipeline, cash, receivables, refundsDue] =
-    await Promise.all([
-      sumsByMonth(period),
-      sumsByMonth(trendRange),
-      productSales(period),
-      db
-        .select({
-          orders: sql<number>`count(*)::int`,
-          value: total(t.total),
-          paid: total(t.paid),
-        })
-        .from(t)
-        .innerJoin(orders, eq(orders.id, t.orderId))
-        .where(inArray(orders.status, [...OPEN_STATUSES])),
-      db
-        .select({
-          // Refunds are stored negative.
-          received: total(sql`greatest(${payments.amount}, 0)`),
-          refunded: total(sql`greatest(-${payments.amount}, 0)`),
-        })
-        .from(payments)
-        .where(between(payments.paidOn, period.from, period.to)),
-      ordersWithBalance(1),
-      ordersWithBalance(-1),
-    ]);
+  const [
+    trendSums,
+    customSums,
+    sales,
+    pipeline,
+    cash,
+    receivables,
+    returnedUnpaid,
+    refundsDue,
+  ] = await Promise.all([
+    sumsByMonth(trendRange),
+    wholeMonths ? null : sumsByMonth(period),
+    productSales(period),
+    db
+      .select({
+        orders: sql<number>`count(*)::int`,
+        value: total(t.total),
+        paid: total(t.paid),
+      })
+      .from(orders)
+      .innerJoinLateral(t, sql`true`)
+      .where(inArray(orders.status, [...OPEN_STATUSES])),
+    db
+      .select({
+        // Refunds are stored negative.
+        received: total(sql`greatest(${payments.amount}, 0)`),
+        refunded: total(sql`greatest(-${payments.amount}, 0)`),
+      })
+      .from(payments)
+      .where(between(payments.paidOn, period.from, period.to)),
+    ordersWithBalance("collect"),
+    ordersWithBalance("returned"),
+    ordersWithBalance("refund"),
+  ]);
 
+  const inPeriod =
+    customSums ?? monthsBetween(trendSums, firstMonth, lastMonth);
+  const byCategory = new Map<ExpenseCategory, number>();
+  for (const month of inPeriod.expenses.values()) {
+    for (const [category, amount] of month) {
+      byCategory.set(category, (byCategory.get(category) ?? 0) + amount);
+    }
+  }
   return {
     sums: addUp(inPeriod.months.values()),
-    expensesByCategory: [...inPeriod.expensesByCategory]
+    expensesByCategory: [...byCategory]
       .map(([category, amount]) => ({ category, amount }))
       .sort((a, b) => b.amount - a.amount),
     pipeline: pipeline[0] ?? { orders: 0, value: 0, paid: 0 },
     cash: cash[0] ?? { received: 0, refunded: 0 },
     receivables,
+    returnedUnpaid,
     refundsDue,
     trend: buildTrend(lastMonth, TREND_MONTHS, trendSums.months),
     top: topProducts(sales),

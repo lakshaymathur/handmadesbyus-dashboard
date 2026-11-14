@@ -1,5 +1,6 @@
 "use client";
 
+import { SegmentedControl, segmentClass } from "@/components/segmented-control";
 import { useState } from "react";
 import {
   Bar,
@@ -210,28 +211,19 @@ export function TopProductsChart({
   const max = Math.max(1, ...rows.map((p) => p[ranking]));
   return (
     <div className="flex flex-col gap-3">
-      <div
-        role="group"
-        aria-label="Rank products"
-        className="flex w-fit rounded-lg border p-0.5 text-sm"
-      >
+      <SegmentedControl label="Rank products">
         {(Object.keys(RANKINGS) as Ranking[]).map((r) => (
           <button
             key={r}
             type="button"
             aria-pressed={ranking === r}
             onClick={() => setRanking(r)}
-            className={cn(
-              "flex h-9 items-center rounded-md px-3",
-              ranking === r
-                ? "bg-foreground text-background"
-                : "text-muted-foreground hover:text-foreground",
-            )}
+            className={segmentClass(ranking === r)}
           >
             {RANKINGS[r].label}
           </button>
         ))}
-      </div>
+      </SegmentedControl>
       <ol className="flex flex-col gap-3">
         {rows.map((p) => {
           const value = p[ranking];
