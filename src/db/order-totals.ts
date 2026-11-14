@@ -11,7 +11,9 @@ import {
 // the database. Must give exactly what `orderTotals` (features/orders/pricing.ts) and
 // `paymentSummary` (features/payments/balance.ts) give; order-totals.int.test.ts
 // compares them on many random orders. Everything is integer paise from the order's own
-// snapshots, in bigint so sums can't overflow.
+// snapshots, in bigint so sums can't overflow. Aliases are prefixed ("ot_…"): Drizzle
+// refers to subquery fields by bare alias, which mustn't clash with a joined table's
+// columns (orders.shipping_charged).
 
 /** Per unit: Σ customisation price and cost of an item. */
 const itemExtras = db
@@ -28,7 +30,7 @@ const itemExtras = db
 export function orderLinesSql() {
   return db
     .select({
-      itemId: sql<string>`${orderItems.id}`.as("item_id"),
+      itemId: sql<string>`${orderItems.id}`.as("line_item_id"),
       orderId: sql<string>`${orderItems.orderId}`.as("line_order_id"),
       productId: sql<string>`${orderItems.productId}`.as("line_product_id"),
       quantity: sql<number>`${orderItems.quantity}`.as("line_quantity"),
@@ -94,23 +96,23 @@ export function orderTotalsSql() {
   return db
     .select({
       orderId: sql<string>`${orders.id}`.as("totals_order_id"),
-      subtotal: sql<number>`${subtotal}`.mapWith(Number).as("subtotal"),
+      subtotal: sql<number>`${subtotal}`.mapWith(Number).as("ot_subtotal"),
       customisations: sql<number>`coalesce(${sums.customisations}, 0)::bigint`
         .mapWith(Number)
-        .as("customisations"),
-      discount: sql<number>`${discount}`.mapWith(Number).as("discount"),
+        .as("ot_customisations"),
+      discount: sql<number>`${discount}`.mapWith(Number).as("ot_discount"),
       shippingCharged: sql<number>`${orders.shippingCharged}::bigint`
         .mapWith(Number)
-        .as("shipping_charged"),
+        .as("ot_shipping_charged"),
       total: sql<number>`${subtotal} - ${discount} + ${orders.shippingCharged}`
         .mapWith(Number)
-        .as("total"),
+        .as("ot_total"),
       cost: sql<number>`coalesce(${sums.cost}, 0)::bigint`
         .mapWith(Number)
-        .as("cost"),
+        .as("ot_cost"),
       paid: sql<number>`coalesce(${paid.paid}, 0)::bigint`
         .mapWith(Number)
-        .as("paid"),
+        .as("ot_paid"),
       status: sql<string>`${orders.status}`.as("totals_status"),
     })
     .from(orders)
