@@ -135,6 +135,7 @@ async function expense(
     description: "Test",
     category,
     paidVia: "cash",
+    paidBy: by.createdBy,
     ...by,
   });
 }

@@ -810,6 +810,10 @@ export const expenses = pgTable(
     description: text().notNull(),
     category: expenseCategory().notNull(),
     paidVia: paymentMode().notNull(),
+    // The user who spent the money (§2.9), not necessarily who recorded it.
+    paidBy: text()
+      .notNull()
+      .references(() => users.id),
     // Receipt image in storage [P2].
     receiptKey: text(),
     ...audit(),
@@ -818,5 +822,6 @@ export const expenses = pgTable(
     nonNegative("expenses_amount", t.amount, true),
     trimmedName("expenses_description", t.description),
     index("expenses_spent_on_idx").on(t.spentOn),
+    index("expenses_paid_by_idx").on(t.paidBy),
   ],
 );

@@ -60,7 +60,7 @@ eslint-rules/          custom lint rules (authed-action)
 - **Stop hook** (`.claude/hooks/typecheck-on-stop.sh`): Claude can't end a turn while `npm run typecheck` fails.
 - **Definition of done for a milestone**: tests written and passing, typecheck and lint clean, the feature tried in the built-in browser at phone width (375px), and `/code-review` run on the milestone's changes with findings fixed.
 - **`/security-review`** at the end of M0 (auth) and M8 (import).
-- **Plan mode first** for M4 Orders, M5 Dashboard, M7 Financials and M8 Import: the user approves the approach before any code is written.
+- **Plan mode first** for M4 Orders, M5 Dashboard, M7 Financials, M7b customisation photos and estimated shipping cost, and M8 Import: the user approves the approach before any code is written.
 
 ## Working style
 - **Start of session**: run `docker compose up -d --wait` before anything that needs the database or file storage (dev server, integration tests). `/wrap-session` stops them again.

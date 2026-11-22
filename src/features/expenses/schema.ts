@@ -52,6 +52,8 @@ const expenseShape = {
     ),
   category: z.enum(EXPENSE_CATEGORIES, "Choose a category"),
   paidVia: z.enum(PAYMENT_MODES, "Choose how it was paid"),
+  /** The user who spent the money; the action checks they exist and are active. */
+  paidBy: z.string("Choose who paid").min(1, "Choose who paid"),
 };
 
 export const addExpenseSchema = z.object(expenseShape);

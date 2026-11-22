@@ -1,16 +1,21 @@
 # Progress
 
-_Last updated: 2026-11-15 · Keep this file under ~80 lines. Finished detail lives in git history._
+_Last updated: 2026-11-23 · Keep this file under ~80 lines. Finished detail lives in git history._
 
 ## Current focus
-**M8: Spreadsheet import** (§3.8). **Plan mode first**, and **`/security-review` at the end** (CLAUDE.md). M7 is done: order totals in SQL, Expenses (`/expenses`), Financials (`/financials`) with charts, `/code-review` findings fixed.
+**M7b: Additions** (agreed 2026-11-23, spec §6 decisions 9–12), before M8 import so import and polish cover them. Then **M8: Spreadsheet import** (§3.8): plan mode first, `/security-review` at the end.
 
 ## Next steps
-1. **Plan M8 in plan mode.** Read §3.8. Customers, then products, then orders (linked by mobile and Product ID); column mapping, preview, validation report (skipped rows listed), templates to download. Parse with SheetJS (`xlsx`, not installed yet).
-2. **Ask for a sample of the real spreadsheet's columns** (headers only, no customer data) before designing the mapping.
-3. **Historical orders** import as Delivered with their real delivered dates (so Financials shows past revenue), through `src/db/order-status.ts` so `status_history` and the delivered-date CHECK hold. Price snapshots come from the sheet, not today's catalogue.
-4. **Advance `id_counters`** past imported customer numbers and order codes (`src/db/id-counters.ts`), and keep imports idempotent enough to re-run (§3.8 "can be repeated").
-5. Check the dashboard and Financials at import scale (thousands of orders): `EXPLAIN` the LATERAL totals in `src/db/order-totals.ts`.
+1. **M7b, one step per session, in this order** (each: tests, 375px browser check, commit):
+   a. ~~Expense "Paid by"~~ done (`expenses.paid_by`, migration 0004 backfills from `created_by`).
+   b. **Ready-to-ship list** (§3.5): plain text of `getPickupQueue()` on `/shipments`, Copy button + `.txt` download; order ID, customer name, mobile, delivery address snapshot, items (name, L×W×H cm, qty). Pure formatter with unit tests. No status change.
+   c. **Customisation photos** (§2.5): **plan mode first** (data model + order form). New table for photos per `order_item_customisations` row, reusing product-photo upload/shrink and a session-checked `/api/...` route. Decide: max per customisation, what order edits and Duplicate do with photos.
+   d. **Estimated vs actual shipping cost** (§2.7, §3.5, §3.6): **plan mode first** (money + Financials). **Ask the user for the estimate formula** before starting. Shipment cost becomes estimate + nullable actual; Financials sums actual-else-estimate and shows the still-estimated amount; Shipping lists shipments on an estimate. Update `financials.int.test.ts`.
+2. **Plan M8 in plan mode.** Read §3.8. Customers, then products, then orders (linked by mobile and Product ID); column mapping, preview, validation report (skipped rows listed), templates to download. Parse with SheetJS (`xlsx`, not installed yet).
+3. **Ask for a sample of the real spreadsheet's columns** (headers only, no customer data) before designing the mapping.
+4. **Historical orders** import as Delivered with their real delivered dates (so Financials shows past revenue), through `src/db/order-status.ts` so `status_history` and the delivered-date CHECK hold. Price snapshots come from the sheet, not today's catalogue.
+5. **Advance `id_counters`** past imported customer numbers and order codes (`src/db/id-counters.ts`), and keep imports idempotent enough to re-run (§3.8 "can be repeated").
+6. Check the dashboard and Financials at import scale (thousands of orders): `EXPLAIN` the LATERAL totals in `src/db/order-totals.ts`.
 
 ## Milestones (MVP)
 - [x] **M0** Project setup: scaffold, Docker, DB, auth, layout, lib helpers
@@ -21,7 +26,8 @@ _Last updated: 2026-11-15 · Keep this file under ~80 lines. Finished detail liv
 - [x] **M5** Order dashboard: cards, filters, group-by, search, Kanban, quick actions (§3.1)
 - [x] **M6** Shipments + Payments (§2.7, §2.8, §3.5)
 - [x] **M7** Expenses + Financials (§2.9, §3.6)
-- [ ] **M8** Spreadsheet import (§3.8)
+- [ ] **M7b** Additions: expense Paid by, ready-to-ship list, customisation photos, estimated vs actual shipping cost (§6 #9–12)
+- [ ] **M8** Spreadsheet import (§3.8), covering M7b fields (imported shipping costs are actual)
 - [ ] **M9** Polish: mobile pass, validation, audit fields, production Dockerfile, backup script
 
 ## Decisions not in the spec
@@ -49,7 +55,7 @@ _Last updated: 2026-11-15 · Keep this file under ~80 lines. Finished detail liv
 - **Payments**: typed positive, refunds stored negative; net paid can never go below 0. A cancelled order owes nothing (money kept = refund due); overpaid = refund due. "Refund owed" on a cancelled order clears when refunds bring net paid to 0. Payment dates can't be in the future.
 - **Order totals in SQL** (`src/db/order-totals.ts`): LATERAL subqueries per `orders` row; must match `pricing.ts`/`balance.ts` (random parity test). Lists, dashboard and Financials use them; `pricing.ts` stays for the order page and form preview.
 - **Financials**: revenue, COGS, discounts and courier cost on the delivered date; a returned order's courier cost on the IST day it last became Returned. Product profit splits the order discount pro rata (half up). Receivables = balance due today on open/delivered orders; unpaid Returned orders are listed apart, refunds due too. Periods are IST months or custom ranges (≤ ~3 years; a bad range stays on Custom with an error).
-- **Expenses**: one month per page; future dates refused; real deletes (nothing references them). Paid-via reuses payment modes.
+- **Expenses**: one month per page; future dates refused; real deletes (nothing references them). Paid-via reuses payment modes. Paid by = any active user (defaults to you); an inactive payer stays on old expenses but can't be picked for new ones; separate from created_by ("recorded by").
 - **Charts**: Recharts 3.10.1 (pinned) for the trend; top products are plain HTML bars (long names). Series colours `--series-1/2` in `globals.css`, validated for colour-blind separation. The app has no dark mode yet.
 - **Drizzle subquery aliases** must be unique (prefix them): Drizzle refers to subquery fields by bare alias.
 - **Errors**: `UserFacingError` (`lib/errors`) messages are shown by `authedAction`; `ActionError` and `OrderRuleError` extend it.

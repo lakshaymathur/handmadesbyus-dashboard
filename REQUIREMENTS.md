@@ -128,6 +128,7 @@ One row per product in an order.
 | Unit price | **Snapshot** of product price at order time; editable (custom pricing) |
 | Unit cost | **Snapshot** of cost to make. Keeps profit reports accurate if prices change later |
 | Customisations | Selected options plus their inputs (latkan colour, sticker text) and their prices |
+| Customisation photos ✨ | Optional photos on **any** customisation of an item (e.g. the design for a sticker), alongside its text or choice. Stored privately like product photos (§2.2) |
 | Item notes | e.g. "lining in gold" |
 | Production stage ✨ | Current stage from the product category's stage list (see 2.6) |
 | Line total | Derived: `(unit price + customisation prices) × qty` |
@@ -171,7 +172,7 @@ Rules:
 | Delivery partner | Managed list (Delhivery, DTDC, India Post, Blue Dart, etc.). The courier that actually carries the parcel, even when booked through an aggregator |
 | AWB number | Unique per partner |
 | Tracking URL ✨ | Auto-built from the partner's URL template + AWB |
-| Shipping cost (paid to courier) ✨ | ₹. Needed for profit calculation |
+| Shipping cost (paid to courier) ✨ | ₹. Needed for profit calculation. Starts as an **estimate** worked out by a formula (to be supplied by the owner) and is replaced by the **actual** cost when the courier's invoice arrives, edited per shipment. The shipment shows whether its cost is estimated or actual |
 | Package weight / dimensions ✨ | Optional |
 | Pickup / dispatch date ✨ | |
 | Delivered date ✨ | Filled automatically when order status becomes Delivered |
@@ -201,6 +202,7 @@ Business costs not tied to a single order.
 | Date, Amount, Description | |
 | Category | Raw materials / Packaging / Courier (bulk) / Marketing & ads / Tools / Other |
 | Paid via | Same as payment mode |
+| Paid by ✨ | The app user who spent the money: a dropdown of users, defaulting to whoever is logging it. Not a reimbursement tracker |
 | Receipt image | Optional **[P2]** |
 
 ---
@@ -247,6 +249,8 @@ Business costs not tied to a single order.
 - "Ready for Pickup" queue: orders waiting for a docket ✨.
 - Edit any shipping detail. Click the AWB to open the tracking link.
 - All AWB numbers are entered by hand in the MVP.
+- **Ready-to-ship list** ✨: a plain-text list of every order in the Ready for pickup queue, to copy (one button) or download as `.txt` and send to the delivery partner. Per order: order ID, customer name, contact, delivery address, and each item's product name, size (L × W × H cm) and quantity. Generating it changes no statuses.
+- **Shipments on an estimated cost** ✨ are listed so the actual cost can be entered when the invoice arrives.
 - **[P2]** Shiprocket API integration for aggregator shipments: create the shipment, fetch the AWB and update In Transit / Delivered automatically. Direct bookings stay manual.
 
 ### 3.6 Financials ✨ **[MVP — basic]**
@@ -254,9 +258,10 @@ For a selected period (this month, last month, custom):
 - **Revenue is recognised on delivery.** An order counts in the period of its **delivered date**, at its order total.
 - **Cost of goods**, **courier cost** and **discounts** for those same delivered orders, so revenue and its costs always match up
 - **Shipping**: amount charged to customers vs. paid to couriers
+- Courier cost uses each shipment's actual cost where known and its estimate otherwise, and shows how much of the period's courier cost is still estimated ✨
 - **Pipeline** (shown separately, not counted as revenue): value of orders that are open but not yet delivered
 - **Returned (RTO)** orders are excluded from revenue, but their courier cost still counts as an expense
-- **Other expenses** by category
+- **Other expenses** by category (Expenses also totals by who paid ✨)
 - **Net profit** = Revenue − COGS − Courier cost − Expenses
 - **Cash received** (from payments) vs. **Outstanding receivables** (list of orders with a balance due)
 - Charts: monthly revenue and profit trend; top products by quantity and by profit
@@ -275,6 +280,7 @@ Bring existing spreadsheet data into the app as a one-time migration that can be
 - Map spreadsheet columns to app fields, and preview the result before importing.
 - Validation report: rows with errors (bad mobile or PIN, unknown product, duplicates) are listed and skipped, not silently dropped.
 - Imported historical orders can be marked Delivered with their real dates, so past revenue shows up in Financials.
+- Imported shipping costs come from invoices already received, so they count as **actual** costs, not estimates ✨.
 - Provide downloadable template files for each sheet.
 
 ---
@@ -320,6 +326,10 @@ Bring existing spreadsheet data into the app as a one-time migration that can be
 | 6 | GST-registered? | **No.** No tax fields | §1.1 |
 | 7 | Customisation options? | **More than Latkan and Sticker, all with an extra charge.** Fully configurable | §2.3 |
 | 8 | Existing data? | **Yes, in a spreadsheet.** Import is part of the MVP | §3.8 |
+| 9 | Who paid an expense? (2026-11-23) | **Any app user**, picked from a dropdown. No reimbursement tracking | §2.9 |
+| 10 | Customisation photos? (2026-11-23) | **Optional photos on any customisation** of an order item | §2.5 |
+| 11 | Delivery partner list? (2026-11-23) | **Plain text of the Ready for pickup queue**, copy or `.txt`; no status change | §3.5 |
+| 12 | Courier cost before the invoice? (2026-11-23) | **Estimated by a formula**, replaced per shipment by the actual cost | §2.7, §3.5, §3.6 |
 
 ---
 

@@ -12,7 +12,7 @@ import { formatMoney, paiseToInput } from "@/lib/money";
 import { useActionButton } from "@/lib/use-action-button";
 import { useActionForm } from "@/lib/use-action-form";
 import { addExpense, deleteExpense, updateExpense } from "../actions";
-import type { ExpenseRow } from "../queries";
+import type { ExpenseRow, PayerChoice } from "../queries";
 import {
   addExpenseSchema,
   CATEGORY_LABELS,
@@ -25,9 +25,12 @@ import {
 /** A month's expenses with add, edit and delete (§2.9). */
 export function ExpenseList({
   expenses,
+  payers,
   defaultDate,
 }: {
   expenses: ExpenseRow[];
+  /** From `getPayerChoices`. */
+  payers: PayerChoice[];
   /** Starting date for a new expense: today, or the month's last day for past months. */
   defaultDate: string;
 }) {
@@ -42,7 +45,9 @@ export function ExpenseList({
             description: "",
             category: "raw_materials",
             paidVia: "upi",
+            paidBy: payers.find((p) => p.isYou)?.id ?? "",
           }}
+          payers={payers}
           onDone={() => setAdding(false)}
         />
       ) : (
@@ -63,7 +68,7 @@ export function ExpenseList({
         <ul className="flex flex-col divide-y rounded-lg border">
           {expenses.map((e) => (
             <li key={e.id}>
-              <ExpenseItem expense={e} />
+              <ExpenseItem expense={e} payers={payers} />
             </li>
           ))}
         </ul>
@@ -72,7 +77,13 @@ export function ExpenseList({
   );
 }
 
-function ExpenseItem({ expense: e }: { expense: ExpenseRow }) {
+function ExpenseItem({
+  expense: e,
+  payers,
+}: {
+  expense: ExpenseRow;
+  payers: PayerChoice[];
+}) {
   const [editing, setEditing] = useState(false);
   const remove = useActionButton(expenseIdSchema);
   if (editing) {
@@ -85,7 +96,9 @@ function ExpenseItem({ expense: e }: { expense: ExpenseRow }) {
             description: e.description,
             category: e.category,
             paidVia: e.paidVia,
+            paidBy: e.paidBy,
           }}
+          payers={payers}
           expenseId={e.id}
           onDone={() => setEditing(false)}
         />
@@ -104,7 +117,10 @@ function ExpenseItem({ expense: e }: { expense: ExpenseRow }) {
         {formatDateOnly(e.spentOn)} · {CATEGORY_LABELS[e.category]} ·{" "}
         {MODE_LABELS[e.paidVia]}
       </span>
-      <span className="text-xs text-muted-foreground">Recorded by {e.by}</span>
+      <span className="text-sm text-muted-foreground">
+        Paid by {e.paidByName}
+        {e.recordedBy !== e.paidByName && ` · recorded by ${e.recordedBy}`}
+      </span>
       <div className="flex gap-2">
         <Button
           type="button"
@@ -136,10 +152,12 @@ function ExpenseItem({ expense: e }: { expense: ExpenseRow }) {
 /** Add (no `expenseId`) or edit an expense. */
 function ExpenseForm({
   initial,
+  payers,
   expenseId,
   onDone,
 }: {
   initial: ExpenseFormInput;
+  payers: PayerChoice[];
   expenseId?: string;
   onDone: () => void;
 }) {
@@ -162,6 +180,13 @@ function ExpenseForm({
     error: form.error,
     set: (key, value) => form.set(key, value as never),
   };
+  // Active users, plus this expense's own payer if they've since been deactivated.
+  const payerOptions = payers
+    .filter((p) => p.active || p.id === initial.paidBy)
+    .map((p) => ({
+      value: p.id,
+      label: p.active ? p.name : `${p.name} (inactive)`,
+    }));
   return (
     <form
       method="post"
@@ -197,6 +222,13 @@ function ExpenseForm({
           }))}
         />
       </div>
+      <SelectField
+        bind={bind}
+        name="paidBy"
+        label="Paid by"
+        options={payerOptions}
+        placeholder="Choose who paid"
+      />
       <FormMessage message={form.message} />
       <div className="flex gap-2">
         <Button type="submit" className="h-11 flex-1" disabled={form.pending}>

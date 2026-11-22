@@ -11,6 +11,7 @@ const valid = {
   description: " Ribbon ",
   category: "packaging",
   paidVia: "cash",
+  paidBy: "user-1",
 };
 
 describe("addExpenseSchema", () => {
@@ -31,7 +32,13 @@ describe("addExpenseSchema", () => {
     }
   });
 
-  it("needs a description, a real date, a known category and mode", () => {
+  it("needs a description, a real date, a known category, mode and payer", () => {
+    expect(addExpenseSchema.safeParse({ ...valid, paidBy: "" }).success).toBe(
+      false,
+    );
+    expect(
+      addExpenseSchema.safeParse({ ...valid, paidBy: undefined }).success,
+    ).toBe(false);
     expect(
       addExpenseSchema.safeParse({ ...valid, description: "  " }).success,
     ).toBe(false);

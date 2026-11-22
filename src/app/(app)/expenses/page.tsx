@@ -5,7 +5,10 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { ListSkeleton, PageHeader } from "@/components/page-header";
 import { ExpenseList } from "@/features/expenses/components/expense-section";
-import { getExpensesForMonth } from "@/features/expenses/queries";
+import {
+  getExpensesForMonth,
+  getPayerChoices,
+} from "@/features/expenses/queries";
 import { CATEGORY_LABELS } from "@/features/expenses/schema";
 import {
   formatYearMonth,
@@ -43,7 +46,10 @@ async function MonthExpenses({
   const thisMonth = monthOf(today);
   // No future months: nothing can be spent there yet.
   const month = isYearMonth(asked) && asked <= thisMonth ? asked : thisMonth;
-  const { expenses, byCategory, total } = await getExpensesForMonth(month);
+  const [{ expenses, byCategory, byPayer, total }, payers] = await Promise.all([
+    getExpensesForMonth(month),
+    getPayerChoices(),
+  ]);
   const monthLink = (m: string) =>
     m === thisMonth ? "/expenses" : `/expenses?month=${m}`;
 
@@ -89,10 +95,32 @@ async function MonthExpenses({
         <dd className="text-right font-medium">{formatMoney(total)}</dd>
       </dl>
 
+      {byPayer.length > 0 && (
+        <section
+          aria-labelledby="paid-by-heading"
+          className="flex flex-col gap-2"
+        >
+          <h3 id="paid-by-heading" className="text-sm font-medium">
+            Paid by
+          </h3>
+          <dl className="grid grid-cols-[1fr_auto] gap-y-1 rounded-lg border p-3">
+            {byPayer.map((p) => (
+              <div key={p.userId} className="contents">
+                <dt className="min-w-0 wrap-anywhere text-muted-foreground">
+                  {p.name}
+                </dt>
+                <dd className="text-right">{formatMoney(p.amount)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+
       <ExpenseList
         // Remount per month so an open form doesn't carry over.
         key={month}
         expenses={expenses}
+        payers={payers}
         defaultDate={month === thisMonth ? today : monthRange(month).to}
       />
     </>
