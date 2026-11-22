@@ -5,3 +5,8 @@
 export function photoUrl(photoId: string): string {
   return `/api/photos/${photoId}`;
 }
+
+/** Where the app serves a customisation photo (src/app/api/order-photos/[id]/route.ts). */
+export function orderPhotoUrl(photoId: string): string {
+  return `/api/order-photos/${photoId}`;
+}

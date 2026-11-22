@@ -8,6 +8,7 @@ import { ListSkeleton, PageHeader } from "@/components/page-header";
 import { PageSection } from "@/components/page-section";
 import { buttonVariants } from "@/components/ui/button";
 import { formatAddress, formatMobile } from "@/features/customers/format";
+import { CustomisationPhotos } from "@/features/orders/components/customisation-photos";
 import { Thumbnail } from "@/features/orders/components/item-editor";
 import { PriceBreakdown } from "@/features/orders/components/price-breakdown";
 import { StageControls } from "@/features/orders/components/stage-controls";
@@ -170,17 +171,27 @@ async function Order({ params }: Pick<PageProps<"/orders/[id]">, "params">) {
                   {item.quantity} × {formatMoney(unitPriceWithExtras(item))}
                 </span>
                 {item.customisations.length > 0 && (
-                  <span className="text-sm wrap-anywhere text-muted-foreground">
-                    {item.customisations
-                      .map((c) =>
-                        c.choiceName
-                          ? `${c.name} (${c.choiceName})`
-                          : c.text
-                            ? `${c.name} “${c.text}”`
-                            : c.name,
-                      )
-                      .join(", ")}
-                  </span>
+                  <ul className="flex flex-col gap-2 py-1">
+                    {item.customisations.map((c) => {
+                      const label = c.choiceName
+                        ? `${c.name} (${c.choiceName})`
+                        : c.text
+                          ? `${c.name} “${c.text}”`
+                          : c.name;
+                      return (
+                        <li key={c.id} className="flex flex-col gap-1">
+                          <span className="text-sm wrap-anywhere text-muted-foreground">
+                            {label}
+                          </span>
+                          <CustomisationPhotos
+                            customisationId={c.id}
+                            label={label}
+                            photos={c.photos}
+                          />
+                        </li>
+                      );
+                    })}
+                  </ul>
                 )}
                 {item.notes && (
                   <span className="text-sm wrap-anywhere">{item.notes}</span>

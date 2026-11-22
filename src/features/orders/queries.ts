@@ -23,6 +23,7 @@ import {
   deliveryPartners,
   customisationChoices,
   customisationOptions,
+  orderCustomisationPhotos,
   orderItemCustomisations,
   orderItems,
   orders,
@@ -41,7 +42,7 @@ import {
 import { requireUser } from "@/lib/auth/session";
 import { likeEscape } from "@/lib/like";
 import { trackingUrl } from "@/features/shipments/schema";
-import { photoUrl } from "@/lib/photo-url";
+import { orderPhotoUrl, photoUrl } from "@/lib/photo-url";
 import { formatCustomerId } from "@/lib/ids";
 import { customerName } from "@/features/customers/format";
 import type { DateOnly } from "@/lib/dates";
@@ -195,6 +196,8 @@ export type OrderItemDetail = {
   stages: Stage[];
   finished: boolean;
   customisations: {
+    /** The order_item_customisations row (its photos hang off it). */
+    id: string;
     optionId: string;
     name: string;
     inputType: "none" | "text" | "choice";
@@ -203,6 +206,8 @@ export type OrderItemDetail = {
     text: string | null;
     price: number;
     cost: number;
+    /** Photos for this customisation (§2.5), in order. */
+    photos: { id: string; url: string }[];
   }[];
 };
 
@@ -266,7 +271,7 @@ export async function getOrder(id: string): Promise<OrderDetail | null> {
     .where(eq(orders.id, id));
   if (!order) return null;
 
-  const [items, extras, stages, history] = await Promise.all([
+  const [items, extras, extraPhotos, stages, history] = await Promise.all([
     db
       .select({
         id: orderItems.id,
@@ -294,6 +299,7 @@ export async function getOrder(id: string): Promise<OrderDetail | null> {
       .orderBy(asc(orderItems.position), asc(orderItems.createdAt)),
     db
       .select({
+        id: orderItemCustomisations.id,
         itemId: orderItemCustomisations.orderItemId,
         optionId: orderItemCustomisations.optionId,
         name: customisationOptions.name,
@@ -320,6 +326,28 @@ export async function getOrder(id: string): Promise<OrderDetail | null> {
       )
       .where(eq(orderItems.orderId, id))
       .orderBy(asc(customisationOptions.sortOrder)),
+    db
+      .select({
+        id: orderCustomisationPhotos.id,
+        customisationId: orderCustomisationPhotos.customisationId,
+      })
+      .from(orderCustomisationPhotos)
+      .innerJoin(
+        orderItemCustomisations,
+        eq(
+          orderItemCustomisations.id,
+          orderCustomisationPhotos.customisationId,
+        ),
+      )
+      .innerJoin(
+        orderItems,
+        eq(orderItems.id, orderItemCustomisations.orderItemId),
+      )
+      .where(eq(orderItems.orderId, id))
+      .orderBy(
+        asc(orderCustomisationPhotos.position),
+        asc(orderCustomisationPhotos.createdAt),
+      ),
     db
       .select({
         id: productionStages.id,
@@ -389,7 +417,12 @@ export async function getOrder(id: string): Promise<OrderDetail | null> {
       finished: lastStage(own)?.id === stage.id,
       customisations: extras
         .filter((e) => e.itemId === item.id)
-        .map(({ itemId: _item, sortOrder: _sort, ...e }) => e),
+        .map(({ itemId: _item, sortOrder: _sort, ...e }) => ({
+          ...e,
+          photos: extraPhotos
+            .filter((p) => p.customisationId === e.id)
+            .map((p) => ({ id: p.id, url: orderPhotoUrl(p.id) })),
+        })),
     };
   });
 
@@ -766,4 +799,16 @@ export async function getDashboardFilterChoices(): Promise<DashboardFilterChoice
     colours: colourRows,
     partners: partnerRows,
   };
+}
+
+/** The storage key of a customisation photo, for the photo route; null if there's none. */
+export async function getOrderPhotoKey(
+  photoId: string,
+): Promise<string | null> {
+  await requireUser();
+  const [row] = await db
+    .select({ key: orderCustomisationPhotos.storageKey })
+    .from(orderCustomisationPhotos)
+    .where(eq(orderCustomisationPhotos.id, photoId));
+  return row?.key ?? null;
 }

@@ -36,6 +36,13 @@
       "when": 1795374437963,
       "tag": "0004_expense_paid_by",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795376774364,
+      "tag": "0005_customisation_photos",
+      "breakpoints": true
     }
   ]
 }

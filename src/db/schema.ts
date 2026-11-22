@@ -698,6 +698,29 @@ export const orderItemCustomisations = pgTable(
 );
 
 /**
+ * Photos for one customisation of an order item (§2.5), e.g. the design for a sticker.
+ * Up to 3 (the app enforces the limit). Removing the customisation removes its photos;
+ * the app deletes their stored files afterwards.
+ */
+export const orderCustomisationPhotos = pgTable(
+  "order_customisation_photos",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    customisationId: uuid()
+      .notNull()
+      .references(() => orderItemCustomisations.id, { onDelete: "cascade" }),
+    storageKey: text().notNull(),
+    position: integer().notNull(),
+    ...audit(),
+  },
+  (t) => [
+    unique("order_customisation_photos_storage_key_unique").on(t.storageKey),
+    nonNegative("order_customisation_photos_position", t.position),
+    index("order_customisation_photos_customisation_idx").on(t.customisationId),
+  ],
+);
+
+/**
  * Every order status change and item stage change (§2.6), written by the one function
  * that changes them. Order rows have from/to status; item rows have from/to stage.
  */

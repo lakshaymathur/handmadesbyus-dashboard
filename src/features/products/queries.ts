@@ -26,7 +26,6 @@ import {
 import { requireUser } from "@/lib/auth/session";
 import { photoUrl } from "@/lib/photo-url";
 import type { ProductFilters } from "./schema";
-import { IMAGE_EXTENSIONS, type ImageType } from "@/lib/image-type";
 
 const types = alias(listItems, "types");
 const colours = alias(listItems, "colours");
@@ -261,23 +260,14 @@ async function listChoices(): Promise<ProductFilterChoices> {
   };
 }
 
-/** What the photo route needs to stream a photo: its storage key and image type. */
-export async function getPhotoFile(
-  photoId: string,
-): Promise<{ key: string; type: ImageType } | null> {
+/** The storage key of a product photo, for the photo route; null if there's none. */
+export async function getPhotoKey(photoId: string): Promise<string | null> {
   await requireUser();
   const [row] = await db
     .select({ key: productPhotos.storageKey })
     .from(productPhotos)
     .where(eq(productPhotos.id, photoId));
-  if (!row) return null;
-  // Served as the type its key was given at upload (from the file's bytes), never as
-  // whatever the storage service reports.
-  const extension = row.key.split(".").pop();
-  const type = (Object.keys(IMAGE_EXTENSIONS) as ImageType[]).find(
-    (t) => IMAGE_EXTENSIONS[t] === extension,
-  );
-  return type ? { key: row.key, type } : null;
+  return row?.key ?? null;
 }
 
 export type CatalogueOption = {

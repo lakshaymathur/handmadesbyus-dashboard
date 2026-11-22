@@ -280,6 +280,7 @@ Bring existing spreadsheet data into the app as a one-time migration that can be
 - Map spreadsheet columns to app fields, and preview the result before importing.
 - Validation report: rows with errors (bad mobile or PIN, unknown product, duplicates) are listed and skipped, not silently dropped.
 - Imported historical orders can be marked Delivered with their real dates, so past revenue shows up in Financials.
+- Customisation photos aren't imported (they aren't in the spreadsheet) ✨.
 - Imported shipping costs come from invoices already received, so they count as **actual** costs, not estimates ✨.
 - Provide downloadable template files for each sheet.
 

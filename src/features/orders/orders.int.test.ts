@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock(
   "next/headers",
@@ -15,6 +15,7 @@ import {
   customisationOptions,
   deliveryPartners,
   listItems,
+  orderCustomisationPhotos,
   orderItemCustomisations,
   orderItems,
   orders,
@@ -32,8 +33,11 @@ import {
   changeItemStages,
   changeStatus,
   createOrder,
+  deleteCustomisationPhoto,
   updateOrder,
+  uploadCustomisationPhoto,
 } from "./actions";
+import { getStorage } from "@/lib/storage";
 import { addPayment } from "@/features/payments/actions";
 import { paiseToInput } from "@/lib/money";
 import { addShipment } from "@/features/shipments/actions";
@@ -1057,5 +1061,251 @@ describe("the order dashboard", () => {
     await signOutTestUser();
     await expect(dashboard()).rejects.toThrow();
     await expect(getDashboardFilterChoices()).rejects.toThrow();
+  });
+});
+
+describe("customisation photos", () => {
+  // Tables are wiped between tests, stored files aren't: delete what the test stored.
+  const storedKeys = new Set<string>();
+  afterEach(async () => {
+    const rows = await db
+      .select({ key: orderCustomisationPhotos.storageKey })
+      .from(orderCustomisationPhotos);
+    for (const r of rows) storedKeys.add(r.key);
+    await Promise.all([...storedKeys].map((k) => getStorage().delete(k)));
+    storedKeys.clear();
+  });
+
+  /** A file whose first bytes say JPEG (the server reads the type, not the name). */
+  const jpeg = (label: string) =>
+    new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), label], "x.jpg", {
+      type: "image/jpeg",
+    });
+
+  async function edit(id: string, change: (input: OrderInput) => OrderInput) {
+    const saved = await getOrder(id);
+    if (!saved) throw new Error("no order");
+    return updateOrder({ ...change(orderToInput(saved)), orderId: id });
+  }
+
+  /** The order's Sticker customisation on its first item. */
+  async function sticker(orderId: string) {
+    const c = (await getOrder(orderId))?.items[0]?.customisations.find(
+      (x) => x.optionId === ids.sticker,
+    );
+    if (!c) throw new Error("no sticker");
+    return c;
+  }
+
+  async function keysOf(customisationId: string) {
+    const rows = await db
+      .select({ key: orderCustomisationPhotos.storageKey })
+      .from(orderCustomisationPhotos)
+      .where(eq(orderCustomisationPhotos.customisationId, customisationId))
+      .orderBy(orderCustomisationPhotos.position);
+    for (const r of rows) storedKeys.add(r.key);
+    return rows.map((r) => r.key);
+  }
+
+  const exists = (key: string) => getStorage().exists(key);
+
+  it("adds up to 3 photos to a customisation, served through the app", async () => {
+    const id = await create();
+    const { id: customisationId } = await sticker(id);
+    for (const label of ["a", "b", "c"]) {
+      expect(
+        await uploadCustomisationPhoto({ customisationId, photo: jpeg(label) }),
+      ).toMatchObject({ ok: true });
+    }
+    expect(
+      await uploadCustomisationPhoto({ customisationId, photo: jpeg("d") }),
+    ).toEqual({
+      ok: false,
+      error: "A customisation can have 3 photos. Delete one first.",
+    });
+    const keys = await keysOf(customisationId);
+    expect(keys).toHaveLength(3);
+    // The refused fourth upload left no file behind: only these three are stored.
+    expect(keys.every((k) => k.startsWith(`orders/${id}/`))).toBe(true);
+    for (const k of keys) expect(await exists(k)).toBe(true);
+
+    const { photos } = await sticker(id);
+    expect(photos.map((p) => p.url)).toEqual(
+      photos.map((p) => `/api/order-photos/${p.id}`),
+    );
+  });
+
+  it("refuses files that aren't JPEG, PNG or WebP, and unknown customisations", async () => {
+    const id = await create();
+    const { id: customisationId } = await sticker(id);
+    const svg = new File(["<svg onload=alert(1)>"], "photo.jpg", {
+      type: "image/jpeg",
+    });
+    expect(
+      await uploadCustomisationPhoto({ customisationId, photo: svg }),
+    ).toMatchObject({ ok: false, fieldErrors: { photo: expect.any(Array) } });
+    expect(
+      await uploadCustomisationPhoto({
+        customisationId: crypto.randomUUID(),
+        photo: jpeg("x"),
+      }),
+    ).toMatchObject({ ok: false });
+    expect(await db.select().from(orderCustomisationPhotos)).toEqual([]);
+  });
+
+  it("keeps photos when the order is edited, including the customisation's text", async () => {
+    const id = await create();
+    const before = await sticker(id);
+    await uploadCustomisationPhoto({
+      customisationId: before.id,
+      photo: jpeg("design"),
+    });
+    const [key] = await keysOf(before.id);
+    const [photo] = (await sticker(id)).photos;
+
+    await redirectTarget(
+      edit(id, (input) => ({
+        ...input,
+        items: input.items.map((item, i) =>
+          i === 0
+            ? {
+                ...item,
+                quantity: "5",
+                customisations: item.customisations.map((c) =>
+                  c.optionId === ids.sticker
+                    ? { ...c, text: "Shubh Vivah" }
+                    : c,
+                ),
+              }
+            : item,
+        ),
+      })),
+    );
+    const after = await sticker(id);
+    expect(after).toMatchObject({
+      id: before.id, // same row, updated in place
+      text: "Shubh Vivah",
+      photos: [{ id: photo?.id }],
+    });
+    expect(await exists(key ?? "")).toBe(true);
+  });
+
+  it("deletes photos and their files when the option or the item is removed", async () => {
+    const id = await create();
+    const first = await sticker(id);
+    await uploadCustomisationPhoto({
+      customisationId: first.id,
+      photo: jpeg("one"),
+    });
+    const [firstKey] = await keysOf(first.id);
+
+    // Untick the Sticker on the first item.
+    await redirectTarget(
+      edit(id, (input) => ({
+        ...input,
+        items: input.items.map((item, i) =>
+          i === 0
+            ? {
+                ...item,
+                customisations: item.customisations.filter(
+                  (c) => c.optionId !== ids.sticker,
+                ),
+              }
+            : item,
+        ),
+      })),
+    );
+    expect(await db.select().from(orderCustomisationPhotos)).toEqual([]);
+    expect(await exists(firstKey ?? "")).toBe(false);
+
+    // Tick it again, add a photo, then remove the whole item.
+    await redirectTarget(
+      edit(id, (input) => ({
+        ...input,
+        items: input.items.map((item, i) =>
+          i === 0
+            ? {
+                ...item,
+                customisations: [
+                  ...item.customisations,
+                  { optionId: ids.sticker, choiceId: null, text: "Again" },
+                ],
+              }
+            : item,
+        ),
+      })),
+    );
+    const again = await sticker(id);
+    await uploadCustomisationPhoto({
+      customisationId: again.id,
+      photo: jpeg("two"),
+    });
+    const [secondKey] = await keysOf(again.id);
+    await redirectTarget(
+      edit(id, (input) => ({ ...input, items: input.items.slice(1) })),
+    );
+    expect(await db.select().from(orderCustomisationPhotos)).toEqual([]);
+    expect(await exists(secondKey ?? "")).toBe(false);
+  });
+
+  it("deletes one photo and closes up the rest", async () => {
+    const id = await create();
+    const { id: customisationId } = await sticker(id);
+    for (const label of ["a", "b", "c"]) {
+      await uploadCustomisationPhoto({ customisationId, photo: jpeg(label) });
+    }
+    const [a, b, c] = await keysOf(customisationId);
+    const photos = (await sticker(id)).photos;
+    expect(
+      await deleteCustomisationPhoto({ id: photos[1]?.id ?? "" }),
+    ).toMatchObject({ ok: true });
+    expect(await keysOf(customisationId)).toEqual([a, c]);
+    expect(
+      (
+        await db
+          .select({ position: orderCustomisationPhotos.position })
+          .from(orderCustomisationPhotos)
+          .orderBy(orderCustomisationPhotos.position)
+      ).map((r) => r.position),
+    ).toEqual([0, 1]);
+    expect(await exists(b ?? "")).toBe(false);
+    // Already gone: says so.
+    expect(
+      await deleteCustomisationPhoto({ id: photos[1]?.id ?? "" }),
+    ).toMatchObject({ ok: false });
+  });
+
+  it("isn't copied when the order is duplicated", async () => {
+    const id = await create();
+    await uploadCustomisationPhoto({
+      customisationId: (await sticker(id)).id,
+      photo: jpeg("design"),
+    });
+    const original = await getOrder(id);
+    if (!original) throw new Error("no order");
+    const { input } = duplicateToInput(
+      original,
+      await getOrderCatalogue(),
+      "2026-12-01",
+    );
+    const target = await redirectTarget(
+      createOrder({ ...input, promisedDate: "2026-12-10" }),
+    );
+    const copyId = /^\/orders\/(.+)$/.exec(target)?.[1] ?? "";
+    const copy = await sticker(copyId);
+    expect(copy.text).toBe("Happy Birthday");
+    expect(copy.photos).toEqual([]);
+  });
+
+  it("needs a signed-in user", async () => {
+    const id = await create();
+    const { id: customisationId } = await sticker(id);
+    signOutTestUser();
+    await expect(
+      uploadCustomisationPhoto({ customisationId, photo: jpeg("x") }),
+    ).rejects.toThrow();
+    await expect(
+      deleteCustomisationPhoto({ id: crypto.randomUUID() }),
+    ).rejects.toThrow();
   });
 });

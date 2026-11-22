@@ -4,6 +4,7 @@ import { addressShape } from "@/features/customers/schema";
 import { MAX_PRICE_PAISE } from "@/features/products/schema";
 import { dateOnlyField } from "@/lib/dates";
 import { moneyField, parseMoney } from "@/lib/money";
+import { photoFileField } from "@/lib/photos";
 import type { Same } from "@/lib/types";
 import { ORDER_STATUSES } from "./lifecycle";
 import type { Discount } from "./pricing";
@@ -198,3 +199,13 @@ export type StatusChangeFormInput = z.input<typeof statusChangeSchema>;
 export const updateOrderSchema = z
   .object({ orderId: z.uuid() })
   .and(orderSchema);
+
+/** §2.5: up to 3 photos per customisation of an order item (e.g. a sticker's design). */
+export const MAX_CUSTOMISATION_PHOTOS = 3;
+
+export const uploadCustomisationPhotoSchema = z.object({
+  customisationId: z.uuid(),
+  photo: photoFileField(),
+});
+
+export const customisationPhotoIdSchema = z.object({ id: z.uuid() });

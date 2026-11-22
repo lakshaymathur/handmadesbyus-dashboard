@@ -16,8 +16,7 @@ import {
   products,
 } from "@/db/schema";
 import { ActionError, assertFound, authedAction } from "@/lib/auth/action";
-import { IMAGE_EXTENSIONS, sniffImageType } from "@/lib/image-type";
-import { getStorage, newKey } from "@/lib/storage";
+import { deleteStoredPhoto, storeUploadedPhoto } from "@/lib/photo-storage";
 import {
   MAX_PHOTOS,
   photoIdSchema,
@@ -325,19 +324,6 @@ async function photoIds(tx: Executor, productId: string): Promise<string[]> {
   return rows.map((r) => r.id);
 }
 
-/** Deletes a stored file after the database no longer points at it; failures are logged only. */
-async function deleteStored(key: string) {
-  try {
-    await getStorage().delete(key);
-  } catch (error) {
-    console.error(
-      "Couldn't delete a stored photo (left orphaned):",
-      key,
-      error,
-    );
-  }
-}
-
 /**
  * Adds a photo at the end. The file's real type is read from its bytes (JPEG, PNG or
  * WebP only), and that type is what it's stored and served as.
@@ -345,22 +331,8 @@ async function deleteStored(key: string) {
 export const uploadProductPhoto = authedAction(
   uploadPhotoSchema,
   async ({ productId, photo }, { audit }) => {
-    const bytes = new Uint8Array(await photo.arrayBuffer());
-    const type = sniffImageType(bytes);
-    if (!type) {
-      throw new ActionError(
-        "That isn't a photo we can use. Use JPEG, PNG or WebP.",
-        {
-          photo: ["Use a JPEG, PNG or WebP photo"],
-        },
-      );
-    }
     // Upload first (no lock held during the transfer); undo it if the row can't be added.
-    const key = newKey(
-      `products/${productId}`,
-      `photo.${IMAGE_EXTENSIONS[type]}`,
-    );
-    await getStorage().put(key, bytes, type);
+    const key = await storeUploadedPhoto(photo, `products/${productId}`);
     try {
       await db.transaction(async (tx) => {
         await lockProduct(tx, productId);
@@ -378,7 +350,7 @@ export const uploadProductPhoto = authedAction(
         });
       });
     } catch (error) {
-      await deleteStored(key);
+      await deleteStoredPhoto(key);
       throw error;
     }
     refresh();
@@ -408,7 +380,7 @@ export const deleteProductPhoto = authedAction(
       await renumber(tx, await photoIds(tx, productId), audit.update);
       return storageKey;
     });
-    await deleteStored(key);
+    await deleteStoredPhoto(key);
     refresh();
   },
 );
@@ -438,6 +410,6 @@ export const deleteProduct = authedAction(productIdSchema, async ({ id }) => {
     }
     throw error;
   }
-  await Promise.all(keys.map(deleteStored));
+  await Promise.all(keys.map(deleteStoredPhoto));
   redirect("/products");
 });

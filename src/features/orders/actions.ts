@@ -15,6 +15,7 @@ import {
   customers,
   customisationChoices,
   customisationOptions,
+  orderCustomisationPhotos,
   orderItemCustomisations,
   orderItems,
   orders,
@@ -22,15 +23,24 @@ import {
   productionStages,
   products,
 } from "@/db/schema";
-import { ActionError, authedAction } from "@/lib/auth/action";
+import {
+  ActionError,
+  assertFound,
+  authedAction,
+  found,
+} from "@/lib/auth/action";
 import { todayIST } from "@/lib/dates";
+import { deleteStoredPhoto, storeUploadedPhoto } from "@/lib/photo-storage";
 import { stageChangeProblem } from "./lifecycle";
 import { orderTotals } from "./pricing";
 import {
+  customisationPhotoIdSchema,
+  MAX_CUSTOMISATION_PHOTOS,
   orderSchema,
   stageChangeSchema,
   statusChangeSchema,
   updateOrderSchema,
+  uploadCustomisationPhotoSchema,
   type OrderValues,
 } from "./schema";
 
@@ -399,7 +409,9 @@ export const changeStatus = authedAction(
 export const updateOrder = authedAction(
   updateOrderSchema,
   async ({ orderId, ...order }, { audit }) => {
-    await db.transaction(async (tx) => {
+    // Stored files of photos whose customisation or item is removed: deleted once the
+    // database no longer points at them.
+    const removedPhotoKeys = await db.transaction(async (tx) => {
       const [current] = await tx
         .select({ status: orders.status })
         .from(orders)
@@ -432,6 +444,7 @@ export const updateOrder = authedAction(
           ? []
           : await tx
               .select({
+                id: orderItemCustomisations.id,
                 itemId: orderItemCustomisations.orderItemId,
                 optionId: orderItemCustomisations.optionId,
                 choiceId: orderItemCustomisations.choiceId,
@@ -481,7 +494,7 @@ export const updateOrder = authedAction(
                 unitCost: row.unitCost,
                 customisations: savedExtras
                   .filter((e) => e.itemId === row.id)
-                  .map(({ itemId: _item, ...e }) => e),
+                  .map(({ id: _id, itemId: _item, ...e }) => e),
               }
             : undefined;
         },
@@ -493,8 +506,30 @@ export const updateOrder = authedAction(
         .set({ ...orderColumns(order), ...audit.update })
         .where(eq(orders.id, orderId));
 
-      // Remove items no longer on the order (their history keeps the order).
+      // Customisations going away (with their whole item, or unticked on a kept item):
+      // their photos go too (ON DELETE CASCADE), so note the files first.
       const keptIds = order.items.flatMap((i) => (i.id ? [i.id] : []));
+      const removedExtraIds = savedExtras
+        .filter((e) => {
+          if (!keptIds.includes(e.itemId)) return true;
+          const kept = items.find((p) => p.input.id === e.itemId);
+          return !kept?.customisations.some((c) => c.optionId === e.optionId);
+        })
+        .map((e) => e.id);
+      const removedPhotos =
+        removedExtraIds.length === 0
+          ? []
+          : await tx
+              .select({ key: orderCustomisationPhotos.storageKey })
+              .from(orderCustomisationPhotos)
+              .where(
+                inArray(
+                  orderCustomisationPhotos.customisationId,
+                  removedExtraIds,
+                ),
+              );
+
+      // Remove items no longer on the order (their history keeps the order).
       await tx
         .delete(orderItems)
         .where(
@@ -521,40 +556,177 @@ export const updateOrder = authedAction(
             ...audit.update,
           })
           .where(eq(orderItems.id, id));
-        // Customisations: keep unchanged rows as they are; replace the rest.
-        const unchanged = prepared.customisations.filter((c) =>
-          savedExtras.some(
-            (e) =>
-              e.itemId === id &&
-              e.optionId === c.optionId &&
-              e.choiceId === c.choiceId &&
-              e.textValue === c.textValue,
-          ),
-        );
+        // Customisations, one per option. The row for an option the item keeps stays the
+        // same row (so its photos stay): untouched when nothing changed, updated in place
+        // (with today's price, like a new one) when its choice or text changed. Unticked
+        // options are deleted; newly ticked ones inserted.
+        const savedHere = savedExtras.filter((e) => e.itemId === id);
         await tx.delete(orderItemCustomisations).where(
           and(
             eq(orderItemCustomisations.orderItemId, id),
-            unchanged.length > 0
+            prepared.customisations.length > 0
               ? notInArray(
                   orderItemCustomisations.optionId,
-                  unchanged.map((c) => c.optionId),
+                  prepared.customisations.map((c) => c.optionId),
                 )
               : undefined,
           ),
         );
-        const changed = prepared.customisations.filter(
-          (c) => !unchanged.includes(c),
-        );
-        if (changed.length > 0) {
-          await tx
-            .insert(orderItemCustomisations)
-            .values(
-              changed.map((c) => ({ orderItemId: id, ...c, ...audit.create })),
-            );
+        const newExtras: PreparedItem["customisations"] = [];
+        for (const c of prepared.customisations) {
+          const saved = savedHere.find((e) => e.optionId === c.optionId);
+          if (!saved) {
+            newExtras.push(c);
+          } else if (
+            saved.choiceId !== c.choiceId ||
+            saved.textValue !== c.textValue
+          ) {
+            await tx
+              .update(orderItemCustomisations)
+              .set({
+                choiceId: c.choiceId,
+                textValue: c.textValue,
+                price: c.price,
+                cost: c.cost,
+                ...audit.update,
+              })
+              .where(eq(orderItemCustomisations.id, saved.id));
+          }
+        }
+        if (newExtras.length > 0) {
+          await tx.insert(orderItemCustomisations).values(
+            newExtras.map((c) => ({
+              orderItemId: id,
+              ...c,
+              ...audit.create,
+            })),
+          );
         }
       }
       await insertItems(tx, orderId, added, audit.create);
+      return removedPhotos.map((p) => p.key);
     });
+    await Promise.all(removedPhotoKeys.map(deleteStoredPhoto));
     redirect(`/orders/${orderId}`);
+  },
+);
+
+// --- Customisation photos (§2.5: up to 3 per customisation, added on the order page) ---
+
+const PHOTO_GONE = "That photo no longer exists. Reload the page.";
+const CUSTOMISATION_GONE =
+  "That customisation is no longer on the order. Reload the page.";
+
+/** The customisation's order id, or null if the customisation is gone. */
+async function customisationOrder(
+  tx: Executor,
+  customisationId: string,
+): Promise<string | null> {
+  const [row] = await tx
+    .select({ orderId: orderItems.orderId })
+    .from(orderItemCustomisations)
+    .innerJoin(
+      orderItems,
+      eq(orderItems.id, orderItemCustomisations.orderItemId),
+    )
+    .where(eq(orderItemCustomisations.id, customisationId));
+  return row?.orderId ?? null;
+}
+
+/**
+ * Locks the customisation's order (order edits lock it too, so a photo can't be added to
+ * a customisation an edit is removing), then re-checks the customisation is still there.
+ */
+async function lockCustomisation(tx: Executor, customisationId: string) {
+  const orderId = await customisationOrder(tx, customisationId);
+  if (!orderId) throw new ActionError(CUSTOMISATION_GONE);
+  await tx
+    .select({ id: orders.id })
+    .from(orders)
+    .where(eq(orders.id, orderId))
+    .for("no key update");
+  if ((await customisationOrder(tx, customisationId)) !== orderId) {
+    throw new ActionError(CUSTOMISATION_GONE);
+  }
+}
+
+async function customisationPhotoIds(
+  tx: Executor,
+  customisationId: string,
+): Promise<string[]> {
+  const rows = await tx
+    .select({ id: orderCustomisationPhotos.id })
+    .from(orderCustomisationPhotos)
+    .where(eq(orderCustomisationPhotos.customisationId, customisationId))
+    .orderBy(
+      asc(orderCustomisationPhotos.position),
+      asc(orderCustomisationPhotos.createdAt),
+    );
+  return rows.map((r) => r.id);
+}
+
+/**
+ * Adds a photo to a customisation, at the end. Allowed in any order status, so a design
+ * can be recorded after the fact. The file's real type is read from its bytes.
+ */
+export const uploadCustomisationPhoto = authedAction(
+  uploadCustomisationPhotoSchema,
+  async ({ customisationId, photo }, { audit }) => {
+    const orderId = await customisationOrder(db, customisationId);
+    if (!orderId) throw new ActionError(CUSTOMISATION_GONE);
+    // Upload first (no lock held during the transfer); undo it if the row can't be added.
+    const key = await storeUploadedPhoto(photo, `orders/${orderId}`);
+    try {
+      await db.transaction(async (tx) => {
+        await lockCustomisation(tx, customisationId);
+        const ids = await customisationPhotoIds(tx, customisationId);
+        if (ids.length >= MAX_CUSTOMISATION_PHOTOS) {
+          throw new ActionError(
+            `A customisation can have ${MAX_CUSTOMISATION_PHOTOS} photos. Delete one first.`,
+          );
+        }
+        await tx.insert(orderCustomisationPhotos).values({
+          customisationId,
+          storageKey: key,
+          position: ids.length,
+          ...audit.create,
+        });
+      });
+    } catch (error) {
+      await deleteStoredPhoto(key);
+      throw error;
+    }
+    refresh();
+  },
+);
+
+/** Deletes a customisation photo and its stored file; the rest close up. */
+export const deleteCustomisationPhoto = authedAction(
+  customisationPhotoIdSchema,
+  async ({ id }, { audit }) => {
+    const key = await db.transaction(async (tx) => {
+      const [before] = await tx
+        .select({ customisationId: orderCustomisationPhotos.customisationId })
+        .from(orderCustomisationPhotos)
+        .where(eq(orderCustomisationPhotos.id, id));
+      const { customisationId } = found(before, PHOTO_GONE);
+      await lockCustomisation(tx, customisationId);
+      const rows = await tx
+        .delete(orderCustomisationPhotos)
+        .where(eq(orderCustomisationPhotos.id, id))
+        .returning({ key: orderCustomisationPhotos.storageKey });
+      assertFound(rows, PHOTO_GONE);
+      for (const [position, photoId] of (
+        await customisationPhotoIds(tx, customisationId)
+      ).entries()) {
+        await tx
+          .update(orderCustomisationPhotos)
+          .set({ position, ...audit.update })
+          .where(eq(orderCustomisationPhotos.id, photoId));
+      }
+      return rows[0]?.key ?? "";
+    });
+    await deleteStoredPhoto(key);
+    refresh();
   },
 );

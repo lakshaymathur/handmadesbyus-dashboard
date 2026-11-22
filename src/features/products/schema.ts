@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { moneyField } from "@/lib/money";
+import { photoFileField } from "@/lib/photos";
 import { idParam, oneParam } from "@/lib/url-params";
 import { optionalCmField, optionalGramsField } from "@/lib/units";
 
@@ -87,19 +88,11 @@ export function margin(
 /** §2.2: up to 5 photos; the first is the thumbnail. */
 export const MAX_PHOTOS = 5;
 
-/**
- * Photos are shrunk in the browser first (usually 0.2–0.6 MB, re-encoded smaller if
- * needed to fit); this is the server's hard cap. Keep next.config's bodySizeLimit just
- * above it: that limit applies to every server action, before anyone is signed in.
- */
-export const MAX_PHOTO_BYTES = 1.5 * 1024 * 1024;
+export { MAX_PHOTO_BYTES } from "@/lib/photos";
 
 export const uploadPhotoSchema = z.object({
   productId: z.uuid(),
-  photo: z
-    .file("Choose a photo")
-    .min(1, "That photo is empty")
-    .max(MAX_PHOTO_BYTES, "That photo is too large (1.5 MB at most)"),
+  photo: photoFileField(),
 });
 
 export const photoIdSchema = z.object({ id: z.uuid() });

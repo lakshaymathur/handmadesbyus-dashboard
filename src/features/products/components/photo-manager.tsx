@@ -1,25 +1,17 @@
 "use client";
 
-import { ImagePlus } from "lucide-react";
-import { useRef, useState, useTransition } from "react";
+import { AddPhotosButton } from "@/components/add-photos-button";
 import { FormMessage } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { validateThenRun } from "@/lib/client-action";
-import { shrinkPhoto } from "@/lib/shrink-photo";
 import { useActionButton } from "@/lib/use-action-button";
-import type { FormMessageState } from "@/lib/use-action-form";
 import {
   deleteProductPhoto,
   makeMainPhoto,
   uploadProductPhoto,
 } from "../actions";
 import type { ProductPhoto } from "../queries";
-import {
-  MAX_PHOTO_BYTES,
-  MAX_PHOTOS,
-  photoIdSchema,
-  uploadPhotoSchema,
-} from "../schema";
+import { MAX_PHOTOS, photoIdSchema, uploadPhotoSchema } from "../schema";
 
 /** A product's photos (§2.2): add up to 5, choose the main one, delete. */
 export function PhotoManager({
@@ -31,49 +23,8 @@ export function PhotoManager({
   productName: string;
   photos: ProductPhoto[];
 }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [pending, startTransition] = useTransition();
-  const [status, setStatus] = useState<string | null>(null);
-  const [message, setMessage] = useState<FormMessageState>(null);
   const buttons = useActionButton(photoIdSchema);
-  const busy = pending || buttons.pending;
-  const room = MAX_PHOTOS - photos.length;
-
-  function upload(files: File[]) {
-    setMessage(null);
-    startTransition(async () => {
-      const chosen = files.slice(0, room);
-      const problems: string[] = [];
-      if (files.length > room) {
-        problems.push(
-          `Only ${room} more photo${room === 1 ? "" : "s"} fit, so the rest were skipped.`,
-        );
-      }
-      for (const [index, file] of chosen.entries()) {
-        setStatus(`Uploading ${index + 1} of ${chosen.length}…`);
-        let photo: File;
-        try {
-          photo = await shrinkPhoto(file, MAX_PHOTO_BYTES);
-        } catch {
-          problems.push(
-            `Couldn't read “${file.name}” as a photo. Use JPEG, PNG or WebP.`,
-          );
-          continue;
-        }
-        const result = await validateThenRun(
-          uploadPhotoSchema,
-          { productId, photo },
-          uploadProductPhoto,
-        );
-        if (result && !result.ok) problems.push(result.error);
-      }
-      setStatus(null);
-      if (problems.length > 0) {
-        setMessage({ ok: false, text: problems.join(" ") });
-      }
-      if (input.current) input.current.value = "";
-    });
-  }
+  const busy = buttons.pending;
 
   return (
     <div className="flex flex-col gap-3">
@@ -129,41 +80,27 @@ export function PhotoManager({
         </ul>
       )}
 
-      {room > 0 ? (
-        <>
-          <input
-            ref={input}
-            type="file"
-            // No HEIC: iPhones convert to JPEG for this list, and Chrome can't read HEIC.
-            accept="image/jpeg,image/png,image/webp"
-            aria-label="Add photos"
-            multiple
-            className="sr-only"
-            id={`${productId}-photos`}
-            onChange={(e) => upload([...(e.target.files ?? [])])}
-            disabled={busy}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            className="h-11 sm:w-fit"
-            disabled={busy}
-            onClick={() => input.current?.click()}
-          >
-            <ImagePlus aria-hidden />
-            {status ??
-              (photos.length === 0
-                ? "Add photos"
-                : `Add photos (${photos.length} of ${MAX_PHOTOS})`)}
-          </Button>
-        </>
+      {photos.length < MAX_PHOTOS ? (
+        <AddPhotosButton
+          id={`${productId}-photos`}
+          count={photos.length}
+          max={MAX_PHOTOS}
+          disabled={busy}
+          upload={(photo) =>
+            validateThenRun(
+              uploadPhotoSchema,
+              { productId, photo },
+              uploadProductPhoto,
+            )
+          }
+        />
       ) : (
         <p className="text-sm text-muted-foreground">
           {MAX_PHOTOS} photos, the most a product can have. Delete one to add
           another.
         </p>
       )}
-      <FormMessage message={message ?? buttons.message} />
+      <FormMessage message={buttons.message} />
     </div>
   );
 }
