@@ -19,8 +19,10 @@ import {
   getOrderShipments,
   getPickupQueue,
   getShipmentChoices,
+  getShipListOrders,
   getShipmentList,
 } from "./queries";
+import { formatShipList } from "./ship-list";
 import type { ShipmentFormInput } from "./schema";
 
 let ids: { delhivery: string; dtdc: string; shiprocket: string };
@@ -344,12 +346,70 @@ describe("shipments", () => {
     expect((await getPickupQueue())[0]?.hasShipment).toBe(true);
   });
 
+  it("builds the ready-to-ship list from the pickup queue only", async () => {
+    // Promised later, so listed second; its address is the order's own snapshot.
+    const later = await createTestOrder({
+      promisedDate: "2026-11-25",
+      line1: "7 Lake Road",
+      line2: "Flat 3",
+      landmark: "Opp. bus stand",
+      city: "Udaipur",
+    });
+    const sooner = await createTestOrder();
+    await createTestOrder(); // still In production: not listed
+    for (const id of [later, sooner]) {
+      await finishAllItems(id);
+      await status(id, "ready_for_pickup");
+    }
+
+    const list = await getShipListOrders();
+    expect(list.map((o) => o.address.city)).toEqual(["Jaipur", "Udaipur"]);
+    expect(list[1]).toEqual({
+      orderCode: expect.stringMatching(/^HMU-\d{4}-\d{4}$/),
+      firstName: "Ananya",
+      lastName: "Sharma",
+      mobile: "9810000001",
+      altMobile: null,
+      address: {
+        line1: "7 Lake Road",
+        line2: "Flat 3",
+        landmark: "Opp. bus stand",
+        city: "Udaipur",
+        state: "Rajasthan",
+        pin: "302001",
+      },
+      items: [
+        {
+          productName: expect.any(String),
+          lengthMm: expect.any(Number),
+          widthMm: expect.any(Number),
+          heightMm: expect.any(Number),
+          quantity: 2,
+        },
+      ],
+    });
+    const text = formatShipList(list, "2026-11-23");
+    expect(text).toContain("2 orders");
+    expect(text).toContain(
+      "Address: 7 Lake Road, Flat 3, Opp. bus stand, Udaipur, Rajasthan 302001",
+    );
+    expect(text).toMatch(/\| Qty 2\n/);
+
+    // Once dispatched it leaves the list.
+    await addShipment(form(sooner, { awb: "Z9" }));
+    await status(sooner, "docket_raised");
+    expect((await getShipListOrders()).map((o) => o.address.city)).toEqual([
+      "Udaipur",
+    ]);
+  });
+
   it("needs a signed-in user", async () => {
     const orderId = await createTestOrder();
     await signOutTestUser();
     await expect(getOrderShipments(orderId)).rejects.toThrow();
     await expect(getShipmentList({})).rejects.toThrow();
     await expect(getPickupQueue()).rejects.toThrow();
+    await expect(getShipListOrders()).rejects.toThrow();
     await expect(addShipment(form(orderId))).rejects.toThrow();
   });
 });

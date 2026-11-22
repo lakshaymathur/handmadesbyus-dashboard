@@ -1,19 +1,26 @@
 import { ChevronRight, ExternalLink } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { ListSkeleton, PageHeader } from "@/components/page-header";
 import { PageSection } from "@/components/page-section";
+import { ShipListActions } from "@/features/shipments/components/ship-list-actions";
 import { ShipmentFilterBar } from "@/features/shipments/components/shipment-filters";
 import { parseShipmentFilters } from "@/features/shipments/list";
 import {
   getDeliveryPartnerChoices,
   getPickupQueue,
+  getShipListOrders,
   getShipmentList,
   SHIPMENT_LIST_LIMIT,
 } from "@/features/shipments/queries";
 import { SHIPMENT_STATUS_LABELS } from "@/features/shipments/schema";
-import { formatDateOnly } from "@/lib/dates";
+import {
+  formatShipList,
+  shipListFilename,
+} from "@/features/shipments/ship-list";
+import { formatDateOnly, todayIST } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 
 export const metadata: Metadata = { title: "Shipping · HandMadesByUs" };
@@ -39,7 +46,13 @@ export default function ShipmentsPage({
 }
 
 async function PickupQueue() {
-  const queue = await getPickupQueue();
+  const [queue, shipList] = await Promise.all([
+    getPickupQueue(),
+    getShipListOrders(),
+  ]);
+  // "Today" (the list's date) belongs to the request, not to a prerender.
+  await connection();
+  const today = todayIST();
   return (
     <div className="flex flex-col gap-3">
       <h2 className="font-heading text-lg font-semibold">
@@ -53,30 +66,37 @@ async function PickupQueue() {
           No orders waiting for a docket.
         </p>
       ) : (
-        <ul className="divide-y rounded-lg border">
-          {queue.map((o) => (
-            <li key={o.orderId}>
-              <Link
-                href={`/orders/${o.orderId}`}
-                className="flex min-h-14 items-center gap-3 px-3 py-2 hover:bg-muted"
-              >
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="font-medium">{o.orderCode}</span>
-                  <span className="text-sm wrap-anywhere text-muted-foreground">
-                    {o.customerName} · promised {formatDateOnly(o.promisedDate)}
+        <>
+          <ShipListActions
+            text={formatShipList(shipList, today)}
+            filename={shipListFilename(today)}
+          />
+          <ul className="divide-y rounded-lg border">
+            {queue.map((o) => (
+              <li key={o.orderId}>
+                <Link
+                  href={`/orders/${o.orderId}`}
+                  className="flex min-h-14 items-center gap-3 px-3 py-2 hover:bg-muted"
+                >
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="font-medium">{o.orderCode}</span>
+                    <span className="text-sm wrap-anywhere text-muted-foreground">
+                      {o.customerName} · promised{" "}
+                      {formatDateOnly(o.promisedDate)}
+                    </span>
                   </span>
-                </span>
-                <span className="text-sm text-muted-foreground">
-                  {o.hasShipment ? "Docket added" : "Needs a docket"}
-                </span>
-                <ChevronRight
-                  className="size-4 shrink-0 text-muted-foreground"
-                  aria-hidden
-                />
-              </Link>
-            </li>
-          ))}
-        </ul>
+                  <span className="text-sm text-muted-foreground">
+                    {o.hasShipment ? "Docket added" : "Needs a docket"}
+                  </span>
+                  <ChevronRight
+                    className="size-4 shrink-0 text-muted-foreground"
+                    aria-hidden
+                  />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </div>
   );

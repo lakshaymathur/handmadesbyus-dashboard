@@ -1,16 +1,19 @@
-import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { byName } from "@/db/order";
 import {
   customers,
   deliveryPartners,
   listItems,
+  orderItems,
   orders,
+  products,
   shipments,
 } from "@/db/schema";
 import { customerName } from "@/features/customers/format";
 import { requireUser } from "@/lib/auth/session";
 import type { ShipmentListFilters } from "./list";
+import type { ShipListItem, ShipListOrder } from "./ship-list";
 import { trackingUrl, type Booking, type ShipmentStatus } from "./schema";
 
 export type ShipmentDetail = {
@@ -211,4 +214,64 @@ export async function getPickupQueue(): Promise<PickupQueueRow[]> {
     ...row,
     customerName: customerName({ firstName, lastName }),
   }));
+}
+
+/**
+ * The Ready for pickup queue with what the delivery partner needs (§3.5 ready-to-ship
+ * list): contact, the order's delivery address snapshot, and each item's product, size
+ * and quantity. Same order as `getPickupQueue`.
+ */
+export async function getShipListOrders(): Promise<ShipListOrder[]> {
+  await requireUser();
+  const rows = await db
+    .select({
+      id: orders.id,
+      orderCode: orders.code,
+      firstName: customers.firstName,
+      lastName: customers.lastName,
+      mobile: customers.mobile,
+      altMobile: customers.altMobile,
+      line1: orders.deliveryLine1,
+      line2: orders.deliveryLine2,
+      landmark: orders.deliveryLandmark,
+      city: orders.deliveryCity,
+      state: orders.deliveryState,
+      pin: orders.deliveryPin,
+    })
+    .from(orders)
+    .innerJoin(customers, eq(customers.id, orders.customerId))
+    .where(eq(orders.status, "ready_for_pickup"))
+    .orderBy(asc(orders.promisedDate), asc(orders.code));
+  if (rows.length === 0) return [];
+
+  const items = await db
+    .select({
+      orderId: orderItems.orderId,
+      productName: products.name,
+      lengthMm: products.lengthMm,
+      widthMm: products.widthMm,
+      heightMm: products.heightMm,
+      quantity: orderItems.quantity,
+    })
+    .from(orderItems)
+    .innerJoin(products, eq(products.id, orderItems.productId))
+    .where(
+      inArray(
+        orderItems.orderId,
+        rows.map((r) => r.id),
+      ),
+    )
+    .orderBy(asc(orderItems.position), asc(orderItems.createdAt));
+  const byOrder = new Map<string, ShipListItem[]>();
+  for (const { orderId, ...item } of items) {
+    byOrder.set(orderId, [...(byOrder.get(orderId) ?? []), item]);
+  }
+
+  return rows.map(
+    ({ id, line1, line2, landmark, city, state, pin, ...order }) => ({
+      ...order,
+      address: { line1, line2, landmark, city, state, pin },
+      items: byOrder.get(id) ?? [],
+    }),
+  );
 }
