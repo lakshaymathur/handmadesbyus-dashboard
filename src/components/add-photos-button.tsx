@@ -1,7 +1,7 @@
 "use client";
 
 import { ImagePlus } from "lucide-react";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { FormMessage } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import type { ClientResult } from "@/lib/client-action";
@@ -21,6 +21,8 @@ export function AddPhotosButton({
   max,
   upload,
   forWhat,
+  fullNote,
+  onPendingChange,
   disabled = false,
   className,
 }: {
@@ -33,6 +35,10 @@ export function AddPhotosButton({
   upload: (photo: File) => Promise<ClientResult>;
   /** Read out after "Add photos" when a page has several: "for Sticker “Happy Birthday”". */
   forWhat?: string;
+  /** Shown instead of the button once there are `max` photos. */
+  fullNote?: string;
+  /** Told when uploading starts and stops, so other photo buttons can wait. */
+  onPendingChange?: (pending: boolean) => void;
   disabled?: boolean;
   className?: string;
 }) {
@@ -41,6 +47,10 @@ export function AddPhotosButton({
   const [status, setStatus] = useState<string | null>(null);
   const [message, setMessage] = useState<FormMessageState>(null);
   const room = max - count;
+
+  useEffect(() => {
+    onPendingChange?.(pending);
+  }, [pending, onPendingChange]);
 
   function uploadAll(files: File[]) {
     setMessage(null);
@@ -74,7 +84,18 @@ export function AddPhotosButton({
     });
   }
 
-  if (room <= 0) return null;
+  // Stays mounted when full: the last upload's problems ("the rest were skipped") still
+  // need showing after it filled the last slot.
+  if (room <= 0) {
+    return (
+      <div className={cn("flex flex-col gap-2", className)}>
+        {fullNote && (
+          <p className="text-sm text-muted-foreground">{fullNote}</p>
+        )}
+        <FormMessage message={message} />
+      </div>
+    );
+  }
   return (
     <div className={cn("flex flex-col gap-2", className)}>
       <input

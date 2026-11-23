@@ -119,7 +119,7 @@ function ExpenseItem({
       </span>
       <span className="text-sm text-muted-foreground">
         Paid by {e.paidByName}
-        {e.recordedBy !== e.paidByName && ` · recorded by ${e.recordedBy}`}
+        {e.recordedById !== e.paidBy && ` · recorded by ${e.recordedBy}`}
       </span>
       <div className="flex gap-2">
         <Button

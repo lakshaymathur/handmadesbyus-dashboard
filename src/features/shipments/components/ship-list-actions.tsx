@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
  * Copy or download the ready-to-ship list (§3.5), with the text shown below so it can
  * also be selected by hand.
  *
+ * Render it with `key={text}`, so "Copied" never refers to an older list.
+ *
  * Copy uses the Clipboard API where the page is a secure context (https, localhost).
  * Phones on the LAN open the dev server over plain http, where that API doesn't exist,
  * so it falls back to selecting the text box and `execCommand("copy")`.
@@ -51,8 +53,12 @@ export function ShipListActions({
     const link = document.createElement("a");
     link.href = url;
     link.download = filename;
+    // In the page while clicked, and the URL kept a moment after: some browsers
+    // (Safari/iOS) start reading the blob only after click() returns.
+    document.body.append(link);
     link.click();
-    URL.revokeObjectURL(url);
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   return (

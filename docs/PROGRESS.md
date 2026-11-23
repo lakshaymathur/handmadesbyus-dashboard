@@ -3,13 +3,12 @@
 _Last updated: 2026-11-23 · Keep this file under ~80 lines. Finished detail lives in git history._
 
 ## Current focus
-**M7b: Additions** (spec §6 decisions 9–11): expense Paid by, ready-to-ship list and customisation photos are built; **`/code-review` is next** (the user runs it). Estimated shipping cost moved to **P2** (§6 #12). Then **M8: Spreadsheet import** (§3.8): plan mode first, `/security-review` at the end.
+**M8: Spreadsheet import** (§3.8): plan mode first, `/security-review` at the end. M7b is done (expense Paid by, ready-to-ship list, customisation photos; `/code-review` findings fixed). Estimated shipping cost moved to **P2** (§6 #12).
 
 ## Next steps
-1. **Finish M7b**: `/code-review` on M7b's commits (`570310b..HEAD`), fix findings, then tick M7b. Try customisation photos from a phone's camera roll over the LAN (the browser pane can't open a file picker, so only a simulated pick was tested).
-2. **Plan M8 in plan mode** (§3.8): customers, then products, then orders (by mobile and Product ID); column mapping, preview, validation report, templates. Ask for the spreadsheet's **headers only** first. Parse with SheetJS (`xlsx`, not installed).
-3. M8 details: historical orders import as Delivered with real dates via `src/db/order-status.ts`, price snapshots from the sheet; advance `id_counters` (`src/db/id-counters.ts`); re-runnable imports.
-4. At import scale, `EXPLAIN` the LATERAL totals in `src/db/order-totals.ts` (dashboard, Financials).
+1. **Plan M8 in plan mode** (§3.8): customers, then products, then orders (by mobile and Product ID); column mapping, preview, validation report, templates. Ask for the spreadsheet's **headers only** first. Parse with SheetJS (`xlsx`, not installed).
+2. M8 details: historical orders import as Delivered with real dates via `src/db/order-status.ts`, price snapshots from the sheet; advance `id_counters` (`src/db/id-counters.ts`); re-runnable imports.
+3. At import scale, `EXPLAIN` the LATERAL totals in `src/db/order-totals.ts` (dashboard, Financials).
 
 ## Milestones (MVP)
 - [x] **M0** Project setup: scaffold, Docker, DB, auth, layout, lib helpers
@@ -20,7 +19,7 @@ _Last updated: 2026-11-23 · Keep this file under ~80 lines. Finished detail liv
 - [x] **M5** Order dashboard: cards, filters, group-by, search, Kanban, quick actions (§3.1)
 - [x] **M6** Shipments + Payments (§2.7, §2.8, §3.5)
 - [x] **M7** Expenses + Financials (§2.9, §3.6)
-- [ ] **M7b** Additions: expense Paid by, ready-to-ship list, customisation photos (§6 #9–11); built, `/code-review` pending
+- [x] **M7b** Additions: expense Paid by, ready-to-ship list, customisation photos (§6 #9–11)
 - [ ] **M8** Spreadsheet import (§3.8), covering M7b fields
 - [ ] **M9** Polish: mobile pass, validation, audit fields, production Dockerfile, backup script
 
@@ -59,6 +58,7 @@ _Last updated: 2026-11-23 · Keep this file under ~80 lines. Finished detail liv
 - GitHub: private repo `lakshaymathur/handmadesbyus-dashboard`. A repo-local git credential helper pushes as `lakshaymathur` whichever `gh` account is active.
 
 ## Known issues / TODO
+- Customisation photos were only tried with a simulated file pick (the browser pane has no file picker); try a real camera-roll pick on a phone over the LAN.
 - The dev server (Turbopack) sometimes keeps serving an old `src/db/*` module after an edit (seen with `order-totals.ts`). Restart it with `preview_stop`/`preview_start` if queries look stale.
 - Dashboard filter choices (customers, products, categories, colours) are queried on every dashboard render; revisit if customer count gets large after M8 import.
 - Consider a lint rule that every exported function in `features/*/queries.ts` calls `requireUser()`.

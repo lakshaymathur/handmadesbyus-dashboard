@@ -19,7 +19,6 @@ import {
   getOrderShipments,
   getPickupQueue,
   getShipmentChoices,
-  getShipListOrders,
   getShipmentList,
 } from "./queries";
 import { formatShipList } from "./ship-list";
@@ -333,7 +332,7 @@ describe("shipments", () => {
     expect(await awbs({ from: "2026-11-06" })).toEqual(["B1"]);
     expect(await awbs({ to: "2026-11-06" })).toEqual(["A1"]);
 
-    expect(await getPickupQueue()).toEqual([
+    expect(await getPickupQueue()).toMatchObject([
       {
         orderId: waiting,
         orderCode: "HMU-2611-0003",
@@ -362,9 +361,12 @@ describe("shipments", () => {
       await status(id, "ready_for_pickup");
     }
 
-    const list = await getShipListOrders();
+    const list = await getPickupQueue();
     expect(list.map((o) => o.address.city)).toEqual(["Jaipur", "Udaipur"]);
-    expect(list[1]).toEqual({
+    expect(list[1]).toMatchObject({
+      customerName: "Ananya Sharma",
+      promisedDate: "2026-11-25",
+      hasShipment: false,
       orderCode: expect.stringMatching(/^HMU-\d{4}-\d{4}$/),
       firstName: "Ananya",
       lastName: "Sharma",
@@ -398,7 +400,7 @@ describe("shipments", () => {
     // Once dispatched it leaves the list.
     await addShipment(form(sooner, { awb: "Z9" }));
     await status(sooner, "docket_raised");
-    expect((await getShipListOrders()).map((o) => o.address.city)).toEqual([
+    expect((await getPickupQueue()).map((o) => o.address.city)).toEqual([
       "Udaipur",
     ]);
   });
@@ -409,7 +411,6 @@ describe("shipments", () => {
     await expect(getOrderShipments(orderId)).rejects.toThrow();
     await expect(getShipmentList({})).rejects.toThrow();
     await expect(getPickupQueue()).rejects.toThrow();
-    await expect(getShipListOrders()).rejects.toThrow();
     await expect(addShipment(form(orderId))).rejects.toThrow();
   });
 });

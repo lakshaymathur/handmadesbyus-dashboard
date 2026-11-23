@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { AddPhotosButton } from "@/components/add-photos-button";
 import { FormMessage } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,8 @@ export function PhotoManager({
   photos: ProductPhoto[];
 }) {
   const buttons = useActionButton(photoIdSchema);
-  const busy = buttons.pending;
+  const [uploading, setUploading] = useState(false);
+  const busy = buttons.pending || uploading;
 
   return (
     <div className="flex flex-col gap-3">
@@ -80,26 +82,21 @@ export function PhotoManager({
         </ul>
       )}
 
-      {photos.length < MAX_PHOTOS ? (
-        <AddPhotosButton
-          id={`${productId}-photos`}
-          count={photos.length}
-          max={MAX_PHOTOS}
-          disabled={busy}
-          upload={(photo) =>
-            validateThenRun(
-              uploadPhotoSchema,
-              { productId, photo },
-              uploadProductPhoto,
-            )
-          }
-        />
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          {MAX_PHOTOS} photos, the most a product can have. Delete one to add
-          another.
-        </p>
-      )}
+      <AddPhotosButton
+        id={`${productId}-photos`}
+        count={photos.length}
+        max={MAX_PHOTOS}
+        disabled={buttons.pending}
+        onPendingChange={setUploading}
+        fullNote={`${MAX_PHOTOS} photos, the most a product can have. Delete one to add another.`}
+        upload={(photo) =>
+          validateThenRun(
+            uploadPhotoSchema,
+            { productId, photo },
+            uploadProductPhoto,
+          )
+        }
+      />
       <FormMessage message={buttons.message} />
     </div>
   );

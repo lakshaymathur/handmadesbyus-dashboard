@@ -11,7 +11,6 @@ import { parseShipmentFilters } from "@/features/shipments/list";
 import {
   getDeliveryPartnerChoices,
   getPickupQueue,
-  getShipListOrders,
   getShipmentList,
   SHIPMENT_LIST_LIMIT,
 } from "@/features/shipments/queries";
@@ -46,13 +45,11 @@ export default function ShipmentsPage({
 }
 
 async function PickupQueue() {
-  const [queue, shipList] = await Promise.all([
-    getPickupQueue(),
-    getShipListOrders(),
-  ]);
+  const queue = await getPickupQueue();
   // "Today" (the list's date) belongs to the request, not to a prerender.
   await connection();
   const today = todayIST();
+  const listText = formatShipList(queue, today);
   return (
     <div className="flex flex-col gap-3">
       <h2 className="font-heading text-lg font-semibold">
@@ -68,7 +65,9 @@ async function PickupQueue() {
       ) : (
         <>
           <ShipListActions
-            text={formatShipList(shipList, today)}
+            // A new list remounts it, so "Copied" always means this list.
+            key={listText}
+            text={listText}
             filename={shipListFilename(today)}
           />
           <ul className="divide-y rounded-lg border">

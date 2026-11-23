@@ -1,6 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
+import { useState } from "react";
 import { AddPhotosButton } from "@/components/add-photos-button";
 import { FormMessage } from "@/components/form-field";
 import { validateThenRun } from "@/lib/client-action";
@@ -27,10 +28,13 @@ export function CustomisationPhotos({
   photos: { id: string; url: string }[];
 }) {
   const remove = useActionButton(customisationPhotoIdSchema);
+  const [uploading, setUploading] = useState(false);
   return (
     <div className="flex flex-col gap-2">
       {photos.length > 0 && (
-        <ul className="flex flex-wrap gap-2">
+        // Each ✕'s tap area reaches 12px past its photo: the 16px gap (and the padding
+        // for the first row and last column) keeps it off the neighbouring photo.
+        <ul className="flex flex-wrap gap-4 pt-3 pr-3">
           {photos.map((photo, index) => (
             <li key={photo.id} className="relative">
               <a
@@ -49,9 +53,9 @@ export function CustomisationPhotos({
               <button
                 type="button"
                 aria-label={`Delete ${label} photo ${index + 1}`}
-                disabled={remove.pending}
+                disabled={remove.pending || uploading}
                 onClick={() => {
-                  if (window.confirm("Delete this photo?")) {
+                  if (window.confirm(`Delete ${label} photo ${index + 1}?`)) {
                     remove.run(deleteCustomisationPhoto, { id: photo.id });
                   }
                 }}
@@ -71,6 +75,7 @@ export function CustomisationPhotos({
         count={photos.length}
         max={MAX_CUSTOMISATION_PHOTOS}
         forWhat={`for ${label}`}
+        onPendingChange={setUploading}
         disabled={remove.pending}
         upload={(photo) =>
           validateThenRun(

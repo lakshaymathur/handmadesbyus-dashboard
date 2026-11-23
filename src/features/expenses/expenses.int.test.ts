@@ -62,6 +62,7 @@ describe("expenses", () => {
         paidVia: "upi",
         paidBy: userId,
         paidByName: "asha",
+        recordedById: userId,
         recordedBy: "asha",
       },
     ]);
@@ -123,6 +124,7 @@ describe("expenses", () => {
     expect(month.expenses.find((e) => e.id === id)).toMatchObject({
       paidBy: ravi,
       paidByName: "ravi",
+      recordedById: userId,
       recordedBy: "asha",
     });
     expect(month.byPayer).toEqual([

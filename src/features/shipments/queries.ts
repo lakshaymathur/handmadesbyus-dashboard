@@ -185,16 +185,20 @@ export async function getShipmentList(
   }));
 }
 
-export type PickupQueueRow = {
+export type PickupQueueRow = ShipListOrder & {
   orderId: string;
-  orderCode: string;
   customerName: string;
   promisedDate: string;
   /** A docket was added but the order hasn't been moved to Docket raised yet. */
   hasShipment: boolean;
 };
 
-/** Orders Ready for pickup, waiting for a docket (§3.5), soonest promised first. */
+/**
+ * Orders Ready for pickup, waiting for a docket (§3.5), soonest promised first, with
+ * what the ready-to-ship list needs: contact, the order's delivery address snapshot,
+ * and each item's product, size and quantity. One read, so the queue on screen and the
+ * copied list always agree.
+ */
 export async function getPickupQueue(): Promise<PickupQueueRow[]> {
   await requireUser();
   const rows = await db
@@ -203,34 +207,10 @@ export async function getPickupQueue(): Promise<PickupQueueRow[]> {
       orderCode: orders.code,
       firstName: customers.firstName,
       lastName: customers.lastName,
-      promisedDate: orders.promisedDate,
-      hasShipment: sql<boolean>`exists (select 1 from ${shipments} where ${shipments.orderId} = ${orders.id})`,
-    })
-    .from(orders)
-    .innerJoin(customers, eq(customers.id, orders.customerId))
-    .where(eq(orders.status, "ready_for_pickup"))
-    .orderBy(asc(orders.promisedDate), asc(orders.code));
-  return rows.map(({ firstName, lastName, ...row }) => ({
-    ...row,
-    customerName: customerName({ firstName, lastName }),
-  }));
-}
-
-/**
- * The Ready for pickup queue with what the delivery partner needs (§3.5 ready-to-ship
- * list): contact, the order's delivery address snapshot, and each item's product, size
- * and quantity. Same order as `getPickupQueue`.
- */
-export async function getShipListOrders(): Promise<ShipListOrder[]> {
-  await requireUser();
-  const rows = await db
-    .select({
-      id: orders.id,
-      orderCode: orders.code,
-      firstName: customers.firstName,
-      lastName: customers.lastName,
       mobile: customers.mobile,
       altMobile: customers.altMobile,
+      promisedDate: orders.promisedDate,
+      hasShipment: sql<boolean>`exists (select 1 from ${shipments} where ${shipments.orderId} = ${orders.id})`,
       line1: orders.deliveryLine1,
       line2: orders.deliveryLine2,
       landmark: orders.deliveryLandmark,
@@ -258,7 +238,7 @@ export async function getShipListOrders(): Promise<ShipListOrder[]> {
     .where(
       inArray(
         orderItems.orderId,
-        rows.map((r) => r.id),
+        rows.map((r) => r.orderId),
       ),
     )
     .orderBy(asc(orderItems.position), asc(orderItems.createdAt));
@@ -267,11 +247,10 @@ export async function getShipListOrders(): Promise<ShipListOrder[]> {
     byOrder.set(orderId, [...(byOrder.get(orderId) ?? []), item]);
   }
 
-  return rows.map(
-    ({ id, line1, line2, landmark, city, state, pin, ...order }) => ({
-      ...order,
-      address: { line1, line2, landmark, city, state, pin },
-      items: byOrder.get(id) ?? [],
-    }),
-  );
+  return rows.map(({ line1, line2, landmark, city, state, pin, ...row }) => ({
+    ...row,
+    customerName: customerName(row),
+    address: { line1, line2, landmark, city, state, pin },
+    items: byOrder.get(row.orderId) ?? [],
+  }));
 }

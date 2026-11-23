@@ -17,7 +17,8 @@ export type ExpenseRow = {
   paidVia: PaymentMode;
   paidBy: string;
   paidByName: string;
-  /** Who recorded it (created_by). */
+  /** Who recorded it (created_by): id and name. */
+  recordedById: string;
   recordedBy: string;
 };
 
@@ -50,6 +51,7 @@ export async function getExpensesForMonth(
         paidVia: expenses.paidVia,
         paidBy: expenses.paidBy,
         paidByName: payer.name,
+        recordedById: expenses.createdBy,
         recordedBy: users.name,
       })
       .from(expenses)
