@@ -3,14 +3,13 @@
 _Last updated: 2026-11-23 · Keep this file under ~80 lines. Finished detail lives in git history._
 
 ## Current focus
-**M7b: Additions** (spec §6 decisions 9–12). Steps a–c are done: expense Paid by, ready-to-ship list, customisation photos. Step d (estimated shipping cost) is **waiting on the user's estimate formula**. Then **M8: Spreadsheet import** (§3.8): plan mode first, `/security-review` at the end.
+**M7b: Additions** (spec §6 decisions 9–11): expense Paid by, ready-to-ship list and customisation photos are built; **`/code-review` is next** (the user runs it). Estimated shipping cost moved to **P2** (§6 #12). Then **M8: Spreadsheet import** (§3.8): plan mode first, `/security-review` at the end.
 
 ## Next steps
-1. **Get the shipping estimate formula from the user**, then **plan M7b step d in plan mode** (§2.7, §3.5, §3.6): shipment cost becomes estimate + nullable actual, entered per shipment from the invoice; Financials sums actual-else-estimate and shows the still-estimated amount; Shipping lists shipments still on an estimate. Update `financials.int.test.ts`; M8-imported costs count as actual.
-2. **Finish M7b**: `/code-review` on M7b's commits (`8d8cc01..HEAD`), fix findings; try customisation photos from a phone's camera roll over the LAN (the browser pane can't open a file picker, so only a simulated pick was tested).
-3. **Plan M8 in plan mode** (§3.8): customers, then products, then orders (by mobile and Product ID); column mapping, preview, validation report, templates. Ask for the spreadsheet's **headers only** first. Parse with SheetJS (`xlsx`, not installed).
-4. M8 details: historical orders import as Delivered with real dates via `src/db/order-status.ts`, price snapshots from the sheet; advance `id_counters` (`src/db/id-counters.ts`); re-runnable imports.
-5. At import scale, `EXPLAIN` the LATERAL totals in `src/db/order-totals.ts` (dashboard, Financials).
+1. **Finish M7b**: `/code-review` on M7b's commits (`570310b..HEAD`), fix findings, then tick M7b. Try customisation photos from a phone's camera roll over the LAN (the browser pane can't open a file picker, so only a simulated pick was tested).
+2. **Plan M8 in plan mode** (§3.8): customers, then products, then orders (by mobile and Product ID); column mapping, preview, validation report, templates. Ask for the spreadsheet's **headers only** first. Parse with SheetJS (`xlsx`, not installed).
+3. M8 details: historical orders import as Delivered with real dates via `src/db/order-status.ts`, price snapshots from the sheet; advance `id_counters` (`src/db/id-counters.ts`); re-runnable imports.
+4. At import scale, `EXPLAIN` the LATERAL totals in `src/db/order-totals.ts` (dashboard, Financials).
 
 ## Milestones (MVP)
 - [x] **M0** Project setup: scaffold, Docker, DB, auth, layout, lib helpers
@@ -21,8 +20,8 @@ _Last updated: 2026-11-23 · Keep this file under ~80 lines. Finished detail liv
 - [x] **M5** Order dashboard: cards, filters, group-by, search, Kanban, quick actions (§3.1)
 - [x] **M6** Shipments + Payments (§2.7, §2.8, §3.5)
 - [x] **M7** Expenses + Financials (§2.9, §3.6)
-- [ ] **M7b** Additions: expense Paid by, ready-to-ship list, customisation photos, estimated vs actual shipping cost (§6 #9–12)
-- [ ] **M8** Spreadsheet import (§3.8), covering M7b fields (imported shipping costs are actual)
+- [ ] **M7b** Additions: expense Paid by, ready-to-ship list, customisation photos (§6 #9–11); built, `/code-review` pending
+- [ ] **M8** Spreadsheet import (§3.8), covering M7b fields
 - [ ] **M9** Polish: mobile pass, validation, audit fields, production Dockerfile, backup script
 
 ## Decisions not in the spec

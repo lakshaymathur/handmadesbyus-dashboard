@@ -172,7 +172,7 @@ Rules:
 | Delivery partner | Managed list (Delhivery, DTDC, India Post, Blue Dart, etc.). The courier that actually carries the parcel, even when booked through an aggregator |
 | AWB number | Unique per partner |
 | Tracking URL ✨ | Auto-built from the partner's URL template + AWB |
-| Shipping cost (paid to courier) ✨ | ₹. Needed for profit calculation. Starts as an **estimate** worked out by a formula (to be supplied by the owner) and is replaced by the **actual** cost when the courier's invoice arrives, edited per shipment. The shipment shows whether its cost is estimated or actual |
+| Shipping cost (paid to courier) ✨ | ₹. Needed for profit calculation. **[P2]** Start from a formula **estimate** until the courier's invoice gives the actual cost (see §7) |
 | Package weight / dimensions ✨ | Optional |
 | Pickup / dispatch date ✨ | |
 | Delivered date ✨ | Filled automatically when order status becomes Delivered |
@@ -250,7 +250,6 @@ Business costs not tied to a single order.
 - Edit any shipping detail. Click the AWB to open the tracking link.
 - All AWB numbers are entered by hand in the MVP.
 - **Ready-to-ship list** ✨: a plain-text list of every order in the Ready for pickup queue, to copy (one button) or download as `.txt` and send to the delivery partner. Per order: order ID, customer name, contact, delivery address, and each item's product name, size (L × W × H cm) and quantity. Generating it changes no statuses.
-- **Shipments on an estimated cost** ✨ are listed so the actual cost can be entered when the invoice arrives.
 - **[P2]** Shiprocket API integration for aggregator shipments: create the shipment, fetch the AWB and update In Transit / Delivered automatically. Direct bookings stay manual.
 
 ### 3.6 Financials ✨ **[MVP — basic]**
@@ -258,7 +257,6 @@ For a selected period (this month, last month, custom):
 - **Revenue is recognised on delivery.** An order counts in the period of its **delivered date**, at its order total.
 - **Cost of goods**, **courier cost** and **discounts** for those same delivered orders, so revenue and its costs always match up
 - **Shipping**: amount charged to customers vs. paid to couriers
-- Courier cost uses each shipment's actual cost where known and its estimate otherwise, and shows how much of the period's courier cost is still estimated ✨
 - **Pipeline** (shown separately, not counted as revenue): value of orders that are open but not yet delivered
 - **Returned (RTO)** orders are excluded from revenue, but their courier cost still counts as an expense
 - **Other expenses** by category (Expenses also totals by who paid ✨)
@@ -281,7 +279,6 @@ Bring existing spreadsheet data into the app as a one-time migration that can be
 - Validation report: rows with errors (bad mobile or PIN, unknown product, duplicates) are listed and skipped, not silently dropped.
 - Imported historical orders can be marked Delivered with their real dates, so past revenue shows up in Financials.
 - Customisation photos aren't imported (they aren't in the spreadsheet) ✨.
-- Imported shipping costs come from invoices already received, so they count as **actual** costs, not estimates ✨.
 - Provide downloadable template files for each sheet.
 
 ---
@@ -330,7 +327,7 @@ Bring existing spreadsheet data into the app as a one-time migration that can be
 | 9 | Who paid an expense? (2026-11-23) | **Any app user**, picked from a dropdown. No reimbursement tracking | §2.9 |
 | 10 | Customisation photos? (2026-11-23) | **Optional photos on any customisation** of an order item | §2.5 |
 | 11 | Delivery partner list? (2026-11-23) | **Plain text of the Ready for pickup queue**, copy or `.txt`; no status change | §3.5 |
-| 12 | Courier cost before the invoice? (2026-11-23) | **Estimated by a formula**, replaced per shipment by the actual cost | §2.7, §3.5, §3.6 |
+| 12 | Courier cost before the invoice? (2026-11-23) | **Phase 2, good to have but not necessary** (decided 2026-11-23). An estimate by a formula (still to be supplied), replaced per shipment by the actual cost from the invoice; Financials would show how much is still estimated | §2.7, §7 |
 
 ---
 
@@ -339,4 +336,4 @@ Bring existing spreadsheet data into the app as a one-time migration that can be
 | Phase | Scope |
 |---|---|
 | **MVP** | Multi-user auth, Customers, Products (with photos), Orders with items, configurable customisations, per-category production stages and status history, Shipments, Payments, Expenses, Order Dashboard (cards, filters, group, search, Kanban), Financials (revenue on delivery), Settings, spreadsheet import |
-| **P2** | Invoices/packing slips (non-GST), message templates, CSV export, saved views, Shiprocket API integration, inventory (raw materials and/or finished stock), email password reset |
+| **P2** | Invoices/packing slips (non-GST), message templates, CSV export, saved views, Shiprocket API integration, inventory (raw materials and/or finished stock), email password reset, estimated shipping cost until the courier invoice arrives (good to have, §6 #12) |
