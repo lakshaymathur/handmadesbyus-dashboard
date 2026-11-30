@@ -1,6 +1,6 @@
 ---
 name: wrap-session
-description: End-of-session handoff for the HandMadesByUs dashboard. Updates docs/PROGRESS.md, keeps CLAUDE.md current, and commits the session's work. Run when the user types /wrap-session.
+description: End-of-session handoff for the HandMadesByUs dashboard. Updates docs/PROGRESS.md, keeps CLAUDE.md current, commits the session's work and pushes it to GitHub. Run when the user types /wrap-session.
 disable-model-invocation: true
 ---
 
@@ -27,10 +27,15 @@ Do these steps in order. Be brief and only touch what changed this session.
 4. **Commit**
    - Stage the session's changes. Never stage `.env*` files (except `.env.example`) or `.docker-data/`.
    - Message: `<milestone>: <what was built>` on the first line, then a few bullet lines with the key changes and any notable decisions. End with the attribution trailer from the session's instructions, if one is given.
-   - Don't push.
 
-5. **Stop local services** (after the commit, since tests in step 1 may need the database)
+5. **Push to GitHub**
+   - Only if steps 1–4 finished cleanly. Don't push over failing checks the user hasn't accepted.
+   - Push even when this session made no commit, so earlier unpushed commits go up too: `git push origin main`.
+   - Never force-push. If the push is rejected because GitHub has commits that aren't here, stop and tell the user; don't pull or merge without asking.
+   - Afterwards, check `git status -sb` shows `main` level with `origin/main`.
+
+6. **Stop local services** (after the commit, since tests in step 1 may need the database)
    - If `docker-compose.yml` exists, run `docker compose stop`. This keeps all data in `.docker-data/`. Never use `docker compose down -v` or delete `.docker-data/`.
    - If a dev server was started with `preview_start`, stop it with `preview_stop`.
 
-6. **Report** in 2–3 lines: what was committed, that services were stopped, and what the next session should start with.
+7. **Report** in 2–3 lines: what was committed and pushed, that services were stopped, and what the next session should start with.

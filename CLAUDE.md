@@ -65,5 +65,5 @@ eslint-rules/          custom lint rules (authed-action)
 ## Working style
 - **Start of session**: run `docker compose up -d --wait` before anything that needs the database or file storage (dev server, integration tests). `/wrap-session` stops them again.
 - One task per session where possible. Read only the files the task needs.
-- Before ending a session, the user runs `/wrap-session` to update `docs/PROGRESS.md` and commit.
+- Before ending a session, the user runs `/wrap-session` to update `docs/PROGRESS.md`, commit and push to GitHub.
 - Keep this file and PROGRESS.md short. Detail belongs in code, the spec, or git history.
