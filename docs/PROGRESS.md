@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-11-23 · Keep this file under ~80 lines. Finished detail lives in git history._
+_Last updated: 2026-12-01 · Keep this file under ~80 lines. Finished detail lives in git history._
 
 ## Current focus
 **M8: Spreadsheet import** (§3.8): plan mode first, `/security-review` at the end. M7b is done (expense Paid by, ready-to-ship list, customisation photos; `/code-review` findings fixed). Estimated shipping cost moved to **P2** (§6 #12).
@@ -52,9 +52,10 @@ _Last updated: 2026-11-23 · Keep this file under ~80 lines. Finished detail liv
 - **Customisation photos**: up to 3 per customisation, added on the order page after saving (any status); Duplicate doesn't copy them. Order edits now **update a changed customisation row in place** (same id, today's price) so its photos survive a text fix; unticking the option or removing the item deletes the photos and their files after commit. Upload/store/serve helpers shared with product photos (`lib/photos.ts`, `lib/photo-storage.ts`, `components/add-photos-button.tsx`).
 - **Expenses**: one month per page; future dates refused; real deletes (nothing references them). Paid-via reuses payment modes. Paid by = any active user (defaults to you); an inactive payer stays on old expenses but can't be picked for new ones; separate from created_by ("recorded by").
 - **Charts**: Recharts 3.10.1 (pinned) for the trend; top products are plain HTML bars (long names). Series colours `--series-1/2` in `globals.css`, validated for colour-blind separation. The app has no dark mode yet.
+- **Page widths**: 1,024px by default; a page sets `data-page` on its top element for "wide" (1,536px: orders dashboard, products) or "form" (768px: new/edit pages), read by `has-[]` on `<main>` in `(app)/layout.tsx`. The header always spans 1,536px. Board columns share the width from `md` up.
 - **Drizzle subquery aliases** must be unique (prefix them): Drizzle refers to subquery fields by bare alias.
 - **Errors**: `UserFacingError` (`lib/errors`) messages are shown by `authedAction`; `ActionError` and `OrderRuleError` extend it.
-- Phone testing on the LAN: add the dev server's Network URL to `TRUSTED_ORIGINS` in `.env` (now `http://192.168.1.15:3000` and `.11`; the Mac's address changes, so check `ipconfig getifaddr en0` when the phone can't connect). Use Firefox or Chrome on the phone: Brave reloads the dev server's pages until `ERR_TOO_MANY_RETRIES` (likely Shields or HTTPS upgrades on a plain-http address).
+- Phone testing on the LAN: add the dev server's Network URL to `TRUSTED_ORIGINS` in `.env` (now `192.168.1.15`, `.1.11` and `192.168.29.24`, all port 3000; the Mac's address changes, so check `ipconfig getifaddr en0` when the phone can't connect). Use Firefox or Chrome on the phone: Brave reloads the dev server's pages until `ERR_TOO_MANY_RETRIES` (likely Shields or HTTPS upgrades on a plain-http address).
 - GitHub: private repo `lakshaymathur/handmadesbyus-dashboard`. A repo-local git credential helper pushes as `lakshaymathur` whichever `gh` account is active.
 
 ## Known issues / TODO
