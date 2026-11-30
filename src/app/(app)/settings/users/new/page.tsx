@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Add a user · HandMadesByUs" };
 
 export default function NewUserPage() {
   return (
-    <section className="flex flex-col gap-6">
+    <section data-page="form" className="flex flex-col gap-6">
       <SettingsHeader
         title="Add a user"
         back={{ href: "/settings/users", label: "Users" }}

@@ -17,7 +17,7 @@ export default function NewProductPage({
   searchParams,
 }: PageProps<"/products/new">) {
   return (
-    <section className="flex flex-col gap-6">
+    <section data-page="form" className="flex flex-col gap-6">
       <Suspense fallback={<ListSkeleton withHeader />}>
         <NewProduct searchParams={searchParams} />
       </Suspense>

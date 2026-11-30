@@ -28,7 +28,7 @@ export const metadata: Metadata = { title: "Orders · HandMadesByUs" };
 /** The order dashboard (§3.1): home of the app. */
 export default function OrdersPage({ searchParams }: PageProps<"/orders">) {
   return (
-    <section className="flex flex-col gap-4">
+    <section data-page="wide" className="flex flex-col gap-4">
       <PageHeader
         title="Orders"
         action={
@@ -54,7 +54,7 @@ function DashboardSkeleton() {
     <div className="flex flex-col gap-3" aria-busy="true" aria-label="Loading">
       <div className="h-11 animate-pulse rounded-lg bg-muted" />
       <div className="h-9 animate-pulse rounded-lg bg-muted" />
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {[0, 1, 2].map((i) => (
           <div key={i} className="h-44 animate-pulse rounded-lg bg-muted" />
         ))}
@@ -119,7 +119,7 @@ async function Dashboard({
                   </span>
                 </h2>
               )}
-              <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {group.orders.map((order) => (
                   <li key={order.id}>
                     <OrderCard order={order} {...cardProps} />

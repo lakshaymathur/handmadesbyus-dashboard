@@ -12,7 +12,7 @@ export default function NewAddressPage({
   params,
 }: PageProps<"/customers/[id]/addresses/new">) {
   return (
-    <section className="flex flex-col gap-6">
+    <section data-page="form" className="flex flex-col gap-6">
       <Suspense fallback={<ListSkeleton withHeader />}>
         <NewAddress params={params} />
       </Suspense>

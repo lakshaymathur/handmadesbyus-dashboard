@@ -201,7 +201,7 @@ function Column({
       ref={setNodeRef}
       aria-label={STATUS_LABELS[status]}
       className={cn(
-        "flex w-[80vw] max-w-72 shrink-0 snap-start flex-col gap-2 rounded-lg bg-muted/50 p-2",
+        "flex w-[80vw] max-w-72 shrink-0 snap-start flex-col gap-2 rounded-lg bg-muted/50 p-2 md:w-auto md:max-w-none md:min-w-56 md:flex-1",
         isOver && "ring-2 ring-ring",
       )}
     >

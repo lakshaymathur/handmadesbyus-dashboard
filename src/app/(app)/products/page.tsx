@@ -21,7 +21,7 @@ export const metadata: Metadata = { title: "Products · HandMadesByUs" };
 
 export default function ProductsPage({ searchParams }: PageProps<"/products">) {
   return (
-    <section className="flex flex-col gap-4">
+    <section data-page="wide" className="flex flex-col gap-4">
       <PageHeader
         title="Products"
         action={
@@ -48,7 +48,7 @@ function GridSkeleton({ withFilters = false }: { withFilters?: boolean }) {
       {withFilters && (
         <div className="h-28 animate-pulse rounded-lg bg-muted" />
       )}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
         {[0, 1, 2, 3].map((i) => (
           <div
             key={i}
@@ -111,7 +111,7 @@ function Grid({
     );
   }
   return (
-    <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+    <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
       {products.map((p) => (
         <li key={p.id}>
           <Link

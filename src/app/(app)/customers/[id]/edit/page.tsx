@@ -12,7 +12,7 @@ export default function EditCustomerPage({
   params,
 }: PageProps<"/customers/[id]/edit">) {
   return (
-    <section className="flex flex-col gap-6">
+    <section data-page="form" className="flex flex-col gap-6">
       <Suspense fallback={<ListSkeleton withHeader />}>
         <EditCustomer params={params} />
       </Suspense>

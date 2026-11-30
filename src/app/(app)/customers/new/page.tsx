@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Add a customer · HandMadesByUs" };
 
 export default function NewCustomerPage() {
   return (
-    <section className="flex flex-col gap-6">
+    <section data-page="form" className="flex flex-col gap-6">
       <PageHeader
         title="Add a customer"
         back={{ href: "/customers", label: "Customers" }}
