@@ -1,12 +1,12 @@
 # Progress
 
-_Last updated: 2026-12-01 · Keep this file under ~80 lines. Finished detail lives in git history._
+_Last updated: 2026-12-08 · Keep this file under ~80 lines. Finished detail lives in git history._
 
 ## Current focus
-**M8: Spreadsheet import** (§3.8): plan mode first, `/security-review` at the end. M7b is done (expense Paid by, ready-to-ship list, customisation photos; `/code-review` findings fixed). Estimated shipping cost moved to **P2** (§6 #12).
+**M8: Spreadsheet import** (§3.8): plan mode first, `/security-review` at the end. M7b is done (expense Paid by, ready-to-ship list, customisation photos; `/code-review` findings fixed). Estimated shipping cost moved to **P2** (§6 #12). Architecture overview with the stack rationale: `docs/architecture.html` (also a private artifact).
 
 ## Next steps
-1. **Plan M8 in plan mode** (§3.8): customers, then products, then orders (by mobile and Product ID); column mapping, preview, validation report, templates. Ask for the spreadsheet's **headers only** first. Parse with SheetJS (`xlsx`, not installed).
+1. **Plan M8 in plan mode** (§3.8): customers, then products, then orders (by mobile and Product ID); column mapping, preview, validation report, templates. Ask for the spreadsheet's **headers only** first. Parse with SheetJS (not installed): install the tarball from `cdn.sheetjs.com`, not npm `xlsx` (frozen at 0.18.5, known CVEs).
 2. M8 details: historical orders import as Delivered with real dates via `src/db/order-status.ts`, price snapshots from the sheet; advance `id_counters` (`src/db/id-counters.ts`); re-runnable imports.
 3. At import scale, `EXPLAIN` the LATERAL totals in `src/db/order-totals.ts` (dashboard, Financials).
 
@@ -55,7 +55,7 @@ _Last updated: 2026-12-01 · Keep this file under ~80 lines. Finished detail liv
 - **Page widths**: 1,024px by default; a page sets `data-page` on its top element for "wide" (1,536px: orders dashboard, products) or "form" (768px: new/edit pages), read by `has-[]` on `<main>` in `(app)/layout.tsx`. The header always spans 1,536px. Board columns share the width from `md` up.
 - **Drizzle subquery aliases** must be unique (prefix them): Drizzle refers to subquery fields by bare alias.
 - **Errors**: `UserFacingError` (`lib/errors`) messages are shown by `authedAction`; `ActionError` and `OrderRuleError` extend it.
-- Phone testing on the LAN: add the dev server's Network URL to `TRUSTED_ORIGINS` in `.env` (now `192.168.1.15`, `.1.11` and `192.168.29.24`, all port 3000; the Mac's address changes, so check `ipconfig getifaddr en0` when the phone can't connect). Use Firefox or Chrome on the phone: Brave reloads the dev server's pages until `ERR_TOO_MANY_RETRIES` (likely Shields or HTTPS upgrades on a plain-http address).
+- Phone testing on the LAN: add the dev server's Network URL to `TRUSTED_ORIGINS` in `.env` (now `192.168.1.15`, `.1.11`, `.1.150` and `192.168.29.24`, all port 3000; the Mac's address changes, so check `ipconfig getifaddr en0` when the phone can't connect). Use Firefox or Chrome on the phone: Brave reloads the dev server's pages until `ERR_TOO_MANY_RETRIES` (likely Shields or HTTPS upgrades on a plain-http address).
 - GitHub: private repo `lakshaymathur/handmadesbyus-dashboard`. A repo-local git credential helper pushes as `lakshaymathur` whichever `gh` account is active.
 
 ## Known issues / TODO
