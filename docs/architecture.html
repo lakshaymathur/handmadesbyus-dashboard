@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HandMadesByUs Architecture</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical reference an engineer keeps open while building M8 and M9
+   IDEA a planning-office drawing set: one large system plan, then ruled schedules
+   PICTURE the system plan: browser, reverse proxy, Next.js server, stores, with session checkpoints in brick
+   COLOUR stone ground, black ink, white panels, brick for every session check; night is the same at #171513
+   TYPE Schibsted Grotesk throughout, JetBrains Mono only for paths
+   LAYOUT title and finding across the top, the plan full width beneath; below, request paths, checks, stack table, code map */
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#121110,#eeeae4);--muted:light-dark(#57524c,#a8a198);--panel:light-dark(#ffffff,#221f1c);--zone:light-dark(#dcd8d1,#1e1b18);--line:light-dark(#8a847c,#5c564f);--brick:light-dark(#c8371e,#ff6a4d);--rule:light-dark(#c9c4bc,#3a3530)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,4.4vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance;font-weight:700}
+h2{font-size:28px;line-height:1.1;letter-spacing:-.015em;margin:0 0 10px;text-wrap:balance}
+h3{font-size:17px;margin:0 0 8px}
+p{margin:0 0 12px;max-width:70ch}
+.lede{font-size:18px;max-width:62ch}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.86em;overflow-wrap:anywhere}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));border-top:2px solid var(--ink);margin:22px 0 0}
+.facts div{padding:10px 14px 4px 0;border-right:1px solid var(--rule)}
+.facts div:last-child{border-right:0}
+.facts b{display:block;font-size:30px;line-height:1.1;letter-spacing:-.02em}
+.facts span{color:var(--muted);font-size:14px}
+nav.scroll{display:flex;gap:6px 18px;flex-wrap:nowrap;overflow-x:auto;padding:12px 0;border-bottom:1px solid var(--rule);margin-bottom:8px}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;font-weight:600;font-size:15px;padding:8px 0;border-bottom:2px solid transparent}
+nav.scroll a:hover,nav.scroll a:focus-visible{border-color:var(--brick);outline:none}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;background:var(--bg);z-index:2}}
+figure{margin:0}
+.plan{overflow-x:auto;background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:10px}
+.plan svg{display:block;width:100%;min-width:1060px;height:auto;color:var(--ink)}
+figcaption{color:var(--muted);font-size:14px;margin-top:10px;max-width:80ch}
+.key{display:inline-block;width:22px;height:12px;border:2px solid var(--brick);border-radius:3px;vertical-align:-1px;margin-right:4px}
+svg text{font-family:"Schibsted Grotesk",system-ui,sans-serif;fill:currentColor}
+svg .z{fill:var(--zone)}
+svg .bx{fill:var(--panel);stroke:var(--line);stroke-width:1}
+svg .ck{stroke:var(--brick);stroke-width:2.2}
+svg .band{fill:none;stroke:var(--line);stroke-dasharray:6 5}
+svg .zl{font-size:14px;font-weight:700}
+svg .h{font-size:12px;fill:var(--muted);font-weight:600}
+svg .t{font-size:13px;font-weight:700}
+svg .s{font-size:11.5px;fill:var(--muted)}
+svg .p{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:11px}
+svg .ar{stroke:currentColor;stroke-width:1.5;fill:none}
+svg .al{font-size:11px;font-weight:600;paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.paths{display:grid;gap:18px}
+.path{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:16px}
+.path ol{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px 0;align-items:stretch}
+.path li{display:flex;align-items:center;font-size:14px;line-height:1.35}
+.path li span{border:1px solid var(--line);border-radius:6px;padding:6px 10px;background:var(--bg)}
+.path li.ck span{border:2px solid var(--brick)}
+.path li+li::before{content:"→";padding:0 8px;color:var(--muted)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14.5px;line-height:1.45;background:var(--panel)}
+th{text-align:left;font-size:13px;color:var(--muted);font-weight:600;border-bottom:2px solid var(--ink);padding:10px 12px;vertical-align:bottom}
+td{border-bottom:1px solid var(--rule);padding:10px 12px;vertical-align:top}
+td:first-child{font-weight:600;white-space:nowrap}
+td.choice{font-weight:700}
+.tag{display:inline-block;font-size:12.5px;padding:1px 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+.tag.r{border-color:var(--brick);color:var(--brick)}
+pre{overflow-x:auto;background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:16px;margin:0;font:13px/1.6 "JetBrains Mono",ui-monospace,monospace}
+pre .c{color:var(--muted)}
+ul.plain{margin:0;padding-left:1.1em}
+ul.plain li{margin-bottom:8px}
+.open li b{color:var(--brick)}
+footer{color:var(--muted);font-size:14px}
+@media(max-width:600px){table{font-size:13.5px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--muted);font-weight:600;font-size:12.5px}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band" style="padding-bottom:20px">
+<div class="wrap">
+<h1>How the HandMadesByUs dashboard is built</h1>
+<p class="lede">One Next.js process serves every page, form and photo, and talks only to plain PostgreSQL and an S3-compatible bucket, so it can run on any host. Every request that reads or writes data passes a session check, and Postgres constraints catch anything the app misses.</p>
+<div class="facts">
+<div><b>1</b><span>Node process (standalone build)</span></div>
+<div><b>2</b><span>data stores: Postgres 17, S3 bucket</span></div>
+<div><b>0</b><span>vendor SDKs (lint-banned)</span></div>
+<div><b>8 of 10</b><span>milestones done; M8 import next</span></div>
+</div>
+</div>
+</header>
+
+<section class="band" style="padding-top:0">
+<div class="wrap">
+<figure class="plan">
+<svg viewBox="0 0 1280 700" role="img" aria-label="System plan: the browser sends requests through a reverse proxy to one Next.js server. Inside it, proxy.ts, server actions, photo routes and queries check the session before reaching src/db, which talks to PostgreSQL 17, and lib/storage, which talks to a private S3 bucket.">
+<defs><marker id="arw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+
+<!-- zones -->
+<rect class="z" x="16" y="40" width="200" height="644" rx="10"/>
+<text class="zl" x="32" y="66">Browser (untrusted)</text>
+<rect class="band" x="232" y="88" width="104" height="596" rx="8"/>
+<text class="t" x="284" y="108" text-anchor="middle">Reverse proxy</text>
+<text class="s" x="284" y="124" text-anchor="middle">production only</text>
+<text class="s" x="284" y="648" text-anchor="middle">TLS, real</text>
+<text class="s" x="284" y="664" text-anchor="middle">client IP</text>
+<rect class="z" x="352" y="40" width="676" height="644" rx="10"/>
+<text class="zl" x="368" y="66">Next.js 16 server: one Node process, output: standalone</text>
+<rect class="z" x="1044" y="40" width="220" height="644" rx="10"/>
+<text class="zl" x="1060" y="66">Data stores, not public</text>
+
+<text class="h" x="452" y="112">Entry points (src/app)</text>
+<text class="h" x="668" y="112">features/* and lib/*</text>
+<text class="h" x="868" y="112">src/db</text>
+
+<!-- browser -->
+<rect class="bx" x="32" y="140" width="168" height="72" rx="6"/>
+<text class="t" x="44" y="162">Pages</text><text class="s" x="44" y="180">server-rendered React 19</text><text class="s" x="44" y="196">small client islands</text>
+<rect class="bx" x="32" y="236" width="168" height="88" rx="6"/>
+<text class="t" x="44" y="258">Forms and buttons</text><text class="s" x="44" y="276">Zod check in the browser</text><text class="s" x="44" y="292">Kanban drops (dnd-kit)</text><text class="s" x="44" y="308">photo uploads</text>
+<rect class="bx" x="32" y="348" width="168" height="72" rx="6"/>
+<text class="t" x="44" y="370">Sign-in</text><text class="s" x="44" y="388">username + password</text><text class="s" x="44" y="404">form posts, never GET</text>
+<rect class="bx" x="32" y="444" width="168" height="88" rx="6"/>
+<text class="t" x="44" y="466">Photos</text><text class="s" x="44" y="484">shrunk to 1600 px JPEG</text><text class="s" x="44" y="500">before upload</text><text class="s" x="44" y="516">shown through &lt;img&gt;</text>
+<rect class="bx" x="32" y="556" width="168" height="64" rx="6"/>
+<text class="t" x="44" y="578">Charts</text><text class="s" x="44" y="596">Recharts, HTML bars</text>
+<rect class="bx" x="32" y="632" width="168" height="44" rx="6"/>
+<text class="t" x="44" y="650">Session cookie</text><text class="s" x="44" y="667">SameSite=Lax</text>
+
+<!-- proxy.ts strip -->
+<rect class="bx ck" x="368" y="88" width="64" height="532" rx="6"/>
+<text class="t" x="400" y="108" text-anchor="middle">proxy.ts</text>
+<text class="s" x="400" y="124" text-anchor="middle">cookie?</text>
+<text class="s" x="400" y="588" text-anchor="middle">if none:</text>
+<text class="s" x="400" y="604" text-anchor="middle">/login</text>
+
+<!-- entry points -->
+<rect class="bx" x="452" y="140" width="176" height="72" rx="6"/>
+<text class="t" x="464" y="162">Pages (RSC)</text><text class="s p" x="464" y="180">src/app/(app)/*</text><text class="s" x="464" y="196">session reads in &lt;Suspense&gt;</text>
+<rect class="bx ck" x="452" y="236" width="176" height="88" rx="6"/>
+<text class="t" x="464" y="258">Server actions</text><text class="s" x="464" y="276">authedAction(): session,</text><text class="s" x="464" y="292">Zod, audit fields</text><text class="s" x="464" y="308">lint-enforced</text>
+<rect class="bx" x="452" y="348" width="176" height="72" rx="6"/>
+<text class="t" x="464" y="370">/api/auth/[...all]</text><text class="s" x="464" y="388">Better Auth handler</text><text class="s" x="464" y="404">per-IP limit 3 / 10 s</text>
+<rect class="bx ck" x="452" y="444" width="176" height="88" rx="6"/>
+<text class="t" x="464" y="466">/api/photos/[id]</text><text class="s p" x="464" y="484">/api/order-photos/[id]</text><text class="s" x="464" y="500">requireUser, stream,</text><text class="s" x="464" y="516">nosniff, sandbox CSP</text>
+<rect class="bx" x="452" y="556" width="176" height="64" rx="6"/>
+<text class="t" x="464" y="578">instrumentation.ts</text><text class="s" x="464" y="596">refuses bad env at start</text>
+
+<!-- features / lib -->
+<rect class="bx ck" x="668" y="140" width="160" height="72" rx="6"/>
+<text class="t" x="680" y="162">queries.ts</text><text class="s" x="680" y="180">requireUser() first</text><text class="s" x="680" y="196">one per feature</text>
+<rect class="bx" x="668" y="236" width="160" height="88" rx="6"/>
+<text class="t" x="680" y="258">actions + schema</text><text class="s" x="680" y="276">one Zod schema per form</text><text class="s" x="680" y="292">pricing, lifecycle</text><text class="s" x="680" y="308">pure, unit-tested</text>
+<rect class="bx" x="668" y="348" width="160" height="72" rx="6"/>
+<text class="t" x="680" y="370">lib/auth/server.ts</text><text class="s" x="680" y="388">Better Auth config</text><text class="s" x="680" y="404">+ per-username cap</text>
+<rect class="bx" x="668" y="444" width="160" height="88" rx="6"/>
+<text class="t" x="680" y="466">lib/photos, storage</text><text class="s" x="680" y="484">magic-byte type check</text><text class="s" x="680" y="500">newKey(), aws4fetch</text><text class="s" x="680" y="516">SigV4 signing</text>
+<rect class="bx" x="668" y="556" width="160" height="64" rx="6"/>
+<text class="t" x="680" y="578">lib/env</text><text class="s" x="680" y="596">Zod over env vars</text>
+
+<!-- src/db -->
+<rect class="bx" x="868" y="140" width="144" height="280" rx="6"/>
+<text class="t" x="880" y="162">Drizzle + pg pool</text>
+<text class="s p" x="880" y="188">schema.ts</text>
+<text class="s p" x="880" y="206">order-status.ts</text>
+<text class="s" x="880" y="222">  writes status_history</text>
+<text class="s p" x="880" y="242">order-totals.ts</text>
+<text class="s" x="880" y="258">  LATERAL totals</text>
+<text class="s p" x="880" y="278">id-counters.ts</text>
+<text class="s p" x="880" y="296">locks.ts</text>
+<text class="s p" x="880" y="314">sign-in-attempts.ts</text>
+<text class="s p" x="880" y="332">order.ts (byName)</text>
+<text class="s" x="880" y="362">one transaction per</text>
+<text class="s" x="880" y="378">action; FOR UPDATE,</text>
+<text class="s" x="880" y="394">advisory locks</text>
+<rect class="bx" x="868" y="556" width="144" height="64" rx="6"/>
+<text class="t" x="880" y="578">migrations/</text><text class="s" x="880" y="596">drizzle-kit SQL files</text><text class="s" x="880" y="612">run by db:migrate</text>
+
+<!-- stores -->
+<rect class="bx" x="1060" y="140" width="188" height="280" rx="6"/>
+<text class="t" x="1072" y="162">PostgreSQL 17</text>
+<text class="s" x="1072" y="188">orders, order items,</text>
+<text class="s" x="1072" y="204">customisations</text>
+<text class="s" x="1072" y="222">customers, addresses</text>
+<text class="s" x="1072" y="240">products, photo rows</text>
+<text class="s" x="1072" y="258">shipments, payments</text>
+<text class="s" x="1072" y="276">expenses, settings lists</text>
+<text class="s" x="1072" y="294">status_history</text>
+<text class="s" x="1072" y="312">users, sessions, rate_limits</text>
+<text class="s" x="1072" y="330">id_counters</text>
+<text class="t" x="1072" y="362">Integrity in the DB</text>
+<text class="s" x="1072" y="380">FK, CHECK, UNIQUE,</text>
+<text class="s" x="1072" y="396">composite and partial keys</text>
+<rect class="bx" x="1060" y="444" width="188" height="88" rx="6"/>
+<text class="t" x="1072" y="466">S3 bucket (private)</text><text class="s" x="1072" y="484">product photos</text><text class="s" x="1072" y="500">customisation photos</text><text class="s" x="1072" y="516">SeaweedFS in dev</text>
+<text class="s" x="1060" y="580">Dev: Docker Compose,</text>
+<text class="s" x="1060" y="596">ports on 127.0.0.1 only</text>
+
+<!-- arrows: browser to entry -->
+<line class="ar" x1="200" y1="176" x2="450" y2="176" marker-end="url(#arw)"/><text class="al" x="284" y="169" text-anchor="middle">GET /orders</text>
+<line class="ar" x1="200" y1="280" x2="450" y2="280" marker-end="url(#arw)"/><text class="al" x="284" y="273" text-anchor="middle">POST action</text>
+<line class="ar" x1="200" y1="384" x2="450" y2="384" marker-end="url(#arw)"/><text class="al" x="284" y="377" text-anchor="middle">POST sign-in</text>
+<line class="ar" x1="200" y1="488" x2="450" y2="488" marker-end="url(#arw)"/><text class="al" x="284" y="481" text-anchor="middle">GET photo</text>
+<!-- entry to features -->
+<line class="ar" x1="628" y1="176" x2="666" y2="176" marker-end="url(#arw)"/><text class="al" x="647" y="169" text-anchor="middle">reads</text>
+<line class="ar" x1="628" y1="280" x2="666" y2="280" marker-end="url(#arw)"/><text class="al" x="647" y="273" text-anchor="middle">calls</text>
+<line class="ar" x1="628" y1="384" x2="666" y2="384" marker-end="url(#arw)"/><text class="al" x="647" y="377" text-anchor="middle">calls</text>
+<line class="ar" x1="628" y1="488" x2="666" y2="488" marker-end="url(#arw)"/><text class="al" x="647" y="481" text-anchor="middle">reads</text>
+<line class="ar" x1="628" y1="588" x2="666" y2="588" marker-end="url(#arw)"/><text class="al" x="647" y="581" text-anchor="middle">checks</text>
+<!-- features to db -->
+<line class="ar" x1="828" y1="176" x2="866" y2="176" marker-end="url(#arw)"/><text class="al" x="847" y="169" text-anchor="middle">read</text>
+<line class="ar" x1="828" y1="280" x2="866" y2="280" marker-end="url(#arw)"/><text class="al" x="847" y="273" text-anchor="middle">write</text>
+<line class="ar" x1="828" y1="384" x2="866" y2="384" marker-end="url(#arw)"/><text class="al" x="847" y="377" text-anchor="middle">auth</text>
+<!-- db and storage to stores -->
+<line class="ar" x1="1012" y1="280" x2="1058" y2="280" marker-end="url(#arw)"/><text class="al" x="1035" y="273" text-anchor="middle">SQL</text>
+<line class="ar" x1="828" y1="488" x2="1058" y2="488" marker-end="url(#arw)"/><text class="al" x="943" y="481" text-anchor="middle">PUT, GET (SigV4)</text>
+</svg>
+<figcaption><span class="key"></span>Brick outlines mark session checks. <code>proxy.ts</code> only redirects visitors with no cookie; the checks that protect data are <code>requireUser()</code> in queries and photo routes, and <code>authedAction()</code> in every server action. On a phone, scroll the drawing sideways.</figcaption>
+</figure>
+</div>
+</section>
+
+<div class="band" style="padding-block:0">
+<div class="wrap">
+<nav class="scroll" aria-label="Sections">
+<a href="#paths">Request paths</a><a href="#checks">Where the checks sit</a><a href="#stack">Tech stack</a><a href="#layout">Code layout</a><a href="#open">Not decided yet</a>
+</nav>
+</div>
+</div>
+
+<section class="band" id="paths">
+<div class="wrap">
+<h2>Four request paths cover almost everything</h2>
+<p>Reads go page → query → SQL. Writes go form → server action → one transaction. Brick steps are where the session is checked.</p>
+<div class="paths">
+<div class="path"><h3>Opening the order dashboard</h3><ol>
+<li><span><code>GET /orders</code></span></li>
+<li class="ck"><span><code>proxy.ts</code>: cookie present?</span></li>
+<li><span>page reads session inside <code>&lt;Suspense&gt;</code></span></li>
+<li class="ck"><span><code>orders/queries.ts</code>: <code>requireUser()</code></span></li>
+<li><span><code>order-totals.ts</code> LATERAL totals per order</span></li>
+<li><span>Postgres, limit 200</span></li>
+<li><span>HTML streamed to the phone</span></li>
+</ol></div>
+<div class="path"><h3>Advancing an order's status</h3><ol>
+<li><span>tap Advance or drop a Kanban card</span></li>
+<li><span>same Zod schema in the browser</span></li>
+<li class="ck"><span><code>authedAction()</code>: session, Zod again, audit fields</span></li>
+<li><span><code>order-status.ts</code> checks the rule</span></li>
+<li><span>one transaction: order, shipment, <code>status_history</code>, delivered date</span></li>
+<li><span>DB CHECK: delivered ⇔ delivered date</span></li>
+<li><span><code>refresh()</code> re-renders</span></li>
+</ol></div>
+<div class="path"><h3>Creating an order</h3><ol>
+<li class="ck"><span><code>authedAction()</code></span></li>
+<li><span><code>nextOrderCode()</code>: <code>INSERT … ON CONFLICT … RETURNING</code> per IST month</span></li>
+<li><span>copy unit price, cost, customisation prices and address (snapshots)</span></li>
+<li><span>first <code>status_history</code> row</span></li>
+<li><span>commit, or roll back with the counter (no gaps)</span></li>
+</ol></div>
+<div class="path"><h3>Adding and showing a photo</h3><ol>
+<li><span>browser shrinks to 1600 px JPEG, ≤ 1.5 MB, no metadata</span></li>
+<li class="ck"><span>server action (2 MB body limit)</span></li>
+<li><span>type from magic bytes (<code>lib/image-type</code>)</span></li>
+<li><span><code>newKey()</code>, PUT to S3 via aws4fetch</span></li>
+<li><span>photo row in Postgres</span></li>
+<li class="ck"><span><code>/api/photos/[id]</code>: <code>requireUser()</code>, stream back</span></li>
+</ol></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="checks" style="padding-top:0">
+<div class="wrap">
+<h2>Six layers stand between a request and the data</h2>
+<p>Each layer assumes the one before it can fail. The first is a convenience; the protection starts at the second.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Layer</th><th>Where</th><th>What it stops</th><th>How it is kept in place</th></tr></thead>
+<tbody>
+<tr><td>Cookie redirect</td><td><code>proxy.ts</code></td><td>Visitors without a cookie seeing app pages. Optimistic only: it never validates the session.</td><td>Not relied on; Next.js renders pages apart from their layout</td></tr>
+<tr><td>Read check</td><td><code>requireUser()</code> in every query that returns data, and in photo routes</td><td>Data reaching someone without a live, active session</td><td>Code review today; a lint rule for <code>queries.ts</code> is a listed idea</td></tr>
+<tr><td>Write check</td><td><code>authedAction()</code> around every server action</td><td>Unauthenticated writes, unvalidated input, missing <code>created_by</code>/<code>updated_by</code></td><td><code>local/authed-action</code> lint rule; tests prove the rule fires</td></tr>
+<tr><td>Input shape</td><td>One Zod schema per form, run in browser and server</td><td>Malformed money, dates, mobile numbers, PINs</td><td>Shared schema file per feature</td></tr>
+<tr><td>Database</td><td>Postgres constraints</td><td>Negative money, qty &lt; 1, duplicate mobile or AWB per partner, a stage outside its category, delivered without a date</td><td>Migrations; integration tests against real Postgres</td></tr>
+<tr><td>Sign-in limits</td><td>Better Auth + <code>sign-in-attempts.ts</code></td><td>Guessing: 3 per 10 s per IP, 10 per 15 min per username</td><td><code>next start</code> refuses forwarded IPs without <code>TRUSTED_PROXIES</code>, and the example secret</td></tr>
+</tbody></table></div>
+</div>
+</section>
+
+<section class="band" id="stack" style="padding-top:0">
+<div class="wrap">
+<h2>Every choice serves portability, money safety or a phone</h2>
+<p>Three constraints from the spec drive the stack: run on one small, cheap server with hosting still undecided; never get money or history wrong; work one-handed on a phone. <span class="tag r">Recorded</span> means the reason is written in the spec, CLAUDE.md or a commit message. <span class="tag">Inferred</span> means it is my reading of why the option fits; the project did not write down a comparison.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Layer</th><th>Chosen</th><th>Over</th><th>Why</th><th>Basis</th></tr></thead>
+<tbody>
+<tr><td>Framework</td><td class="choice">Next.js 16 App Router, React 19</td><td>Vite SPA + Express or Fastify API; React Router 7; SvelteKit; Rails or Django</td><td>Pages, server actions and file routes run in one process, so there is one thing to deploy and no hand-written REST layer. Server components query through <code>queries.ts</code> directly. <code>output: "standalone"</code> runs on any Node host or container. The cost: fast-moving APIs (Next 16 needs session reads inside <code>&lt;Suspense&gt;</code>).</td><td><span class="tag r">Recorded</span> standalone; <span class="tag">Inferred</span> rest</td></tr>
+<tr><td>Language</td><td class="choice">TypeScript, strict + <code>noUncheckedIndexedAccess</code></td><td>JavaScript, default TS</td><td>Types run from the Drizzle schema through Zod to the forms. Index checks catch the <code>rows[0]</code> may-be-undefined bugs common in query code.</td><td><span class="tag r">Recorded</span></td></tr>
+<tr><td>UI</td><td class="choice">Tailwind 4 + shadcn/ui (Base UI, lucide)</td><td>MUI, Mantine, Chakra</td><td>shadcn copies components into the repo, so the team owns them. No runtime CSS-in-JS, which suits server components. Utility classes make the mobile-first layouts cheap.</td><td><span class="tag">Inferred</span></td></tr>
+<tr><td>Database</td><td class="choice">PostgreSQL 17</td><td>SQLite, MySQL, Supabase or Firebase, MongoDB</td><td>The data is relational and money-critical. Integrity lives in the DB: composite FKs, CHECKs, partial unique indexes. It also uses <code>date</code> vs <code>timestamptz</code>, advisory locks and LATERAL. Every host offers plain Postgres; Supabase SDKs are lint-banned.</td><td><span class="tag r">Recorded</span> portability</td></tr>
+<tr><td>ORM</td><td class="choice">Drizzle 0.45 + node-postgres</td><td>Prisma, Kysely, raw SQL</td><td><code>schema.ts</code> is the single source of truth. drizzle-kit writes plain SQL migrations. Queries stay SQL-shaped (<code>ON CONFLICT</code> counters, <code>FOR UPDATE</code>, LATERAL), and there's no query-engine binary to ship.</td><td><span class="tag">Inferred</span></td></tr>
+<tr><td>Auth</td><td class="choice">Better Auth 1.7, username plugin</td><td>Auth.js, Clerk or Auth0, Lucia, hand-rolled</td><td>Self-hosted. Sessions and rate limits live in the same Postgres. Sign-up is off and users are managed in Settings. Hosted identity providers add a vendor and a bill. Auth.js treats password login as second-class, and Lucia is now a guide rather than a library.</td><td><span class="tag r">Recorded</span> setup; <span class="tag">Inferred</span> comparison</td></tr>
+<tr><td>File storage</td><td class="choice">S3 API via aws4fetch</td><td>AWS SDK v3, local disk, Postgres <code>bytea</code></td><td>Any S3-compatible service works (R2, B2, Wasabi, AWS). aws4fetch is a few KB with no dependencies. Local disk ties the app to one machine, and <code>bytea</code> bloats backups. AWS SDK imports are lint-banned.</td><td><span class="tag r">Recorded</span></td></tr>
+<tr><td>Local S3</td><td class="choice">SeaweedFS 4.53 (<code>weed mini</code>)</td><td>MinIO</td><td>MinIO stopped publishing Docker images. The app only speaks S3, so production is unaffected.</td><td><span class="tag r">Recorded</span></td></tr>
+<tr><td>Photo serving</td><td class="choice">Session-checked streaming route</td><td>Presigned URLs</td><td>S3 doesn't have to be reachable from browsers, and access ends with the session. Served with <code>nosniff</code>, a sandbox CSP and a private cache.</td><td><span class="tag r">Recorded</span></td></tr>
+<tr><td>Validation</td><td class="choice">Zod 4</td><td>Valibot, Yup, ad-hoc checks</td><td>One schema per form runs in the browser and again in <code>authedAction()</code>. The same library checks env vars at startup.</td><td><span class="tag r">Recorded</span></td></tr>
+<tr><td>Drag and drop</td><td class="choice">@dnd-kit/core 6.3.1</td><td>react-beautiful-dnd, native HTML5 drag</td><td>Pointer and touch sensors work on phones; HTML5 drag events don't fire on touch. react-beautiful-dnd is deprecated.</td><td><span class="tag">Inferred</span></td></tr>
+<tr><td>Charts</td><td class="choice">Recharts 3.10.1, pinned</td><td>Chart.js, ECharts, visx</td><td>Declarative React components that output SVG, enough for one revenue trend. Top products are plain HTML bars because the names are long.</td><td><span class="tag r">Recorded</span> pin, bars; <span class="tag">Inferred</span> rest</td></tr>
+<tr><td>Import (M8)</td><td class="choice">SheetJS, planned</td><td>exceljs, PapaParse</td><td>Reads both .xlsx and .csv in-process. Caution: the npm <code>xlsx</code> package is frozen at 0.18.5, which has known CVEs (prototype pollution, ReDoS). Install the current release from SheetJS's own CDN tarball.</td><td><span class="tag r">Recorded</span> choice; <span class="tag">Inferred</span> caution</td></tr>
+<tr><td>Tests</td><td class="choice">Vitest 5: unit + integration</td><td>Jest, mocked DB, Playwright E2E</td><td>Integration tests run against a real, disposable Postgres, so constraints, locks and Better Auth sessions are exercised. E2E was declined.</td><td><span class="tag r">Recorded</span></td></tr>
+<tr><td>Lint</td><td class="choice">ESLint 9 + Prettier + custom rules</td><td>Conventions only</td><td>The architecture is enforced, not hoped for: no vendor SDKs, DB imports only in the data layer, every action through <code>authedAction()</code>, reasons required on every disable.</td><td><span class="tag r">Recorded</span></td></tr>
+<tr><td>Local infra</td><td class="choice">Docker Compose: postgres:17-alpine, SeaweedFS</td><td>Installed services</td><td>One command starts dev and test DBs plus S3, bound to 127.0.0.1. Wiping is only allowed on DBs marked <code>disposable-local</code>.</td><td><span class="tag r">Recorded</span></td></tr>
+</tbody></table></div>
+</div>
+</section>
+
+<section class="band" id="layout" style="padding-top:0">
+<div class="wrap two">
+<div>
+<h2>Routes stay thin; features own the logic</h2>
+<p>Lint rules decide which folders may touch the database, so data access can't leak into components.</p>
+<ul class="plain">
+<li><code>db</code> and <code>drizzle-orm</code> imports only in <code>src/db</code>, <code>features/*/queries.ts</code>, <code>features/*/actions.ts</code>, <code>lib/auth/server.ts</code> and <code>*.int.test.ts</code>.</li>
+<li><code>"use server"</code> files export only <code>const x = authedAction(...)</code>.</li>
+<li>Status changes go through <code>src/db/order-status.ts</code>, which writes <code>status_history</code>.</li>
+<li>Money is integer paise; dates are IST for display, <code>date</code> strings for calendar days.</li>
+</ul>
+</div>
+<pre><span class="c"># src/</span>
+app/
+  (app)/          <span class="c">orders customers products shipments</span>
+                  <span class="c">expenses financials settings more</span>
+  api/            <span class="c">auth, photos, order-photos</span>
+  login/
+features/&lt;domain&gt;/
+  queries.ts      <span class="c">requireUser() first</span>
+  actions.ts      <span class="c">authedAction() only</span>
+  schema.ts       <span class="c">Zod, shared with forms</span>
+  components/
+db/               <span class="c">schema, migrations, status, totals,</span>
+                  <span class="c">counters, locks, seed</span>
+lib/              <span class="c">money dates ids storage photos env</span>
+lib/auth/         <span class="c">server session action client</span>
+proxy.ts          <span class="c">cookie redirect only</span>
+instrumentation.ts</pre>
+</div>
+</section>
+
+<section class="band open" id="open" style="padding-top:0">
+<div class="wrap">
+<h2>Five parts of the production picture are still open</h2>
+<ul class="plain">
+<li><b>Hosting</b>: deliberately undecided. The plan only requires Node, Postgres, an S3-compatible bucket and a TLS reverse proxy in front.</li>
+<li><b>Migrations on deploy</b>: when and how <code>db:migrate</code> runs is still to decide (M9).</li>
+<li><b>Security headers</b>: no app-wide CSP or <code>frame-ancestors</code> yet; photo routes already send a sandbox CSP (M9).</li>
+<li><b>Backups</b>: the spec asks for daily backups and a full export; the script is M9.</li>
+<li><b>Startup failure</b>: a bad env makes Next.js return 500s instead of exiting; the M9 Dockerfile will wrap <code>server.js</code>.</li>
+</ul>
+</div>
+</section>
+
+<footer class="band" style="padding-top:0">
+<div class="wrap">Drawn from the repository on 6 December 2026, at commit 2b4dafb.</div>
+</footer>
+</body>
+</html>
